@@ -129,7 +129,7 @@
                   <span></span><span></span>
                 </div>
               </div>
-              <div class="stage-caption"><span class="caption-dot"></span> Appearance preview only <span class="caption-separator">·</span> lyrics unavailable in this build</div>
+              <div class="stage-caption"><span class="caption-dot"></span> Preview only <span class="caption-separator">·</span> test lyrics go to the desktop overlay</div>
             </section>
 
             <section class="appearance-panel panel" id="appearance" aria-labelledby="appearance-heading">
@@ -189,9 +189,61 @@
                   </button>
                 </div>
               </div>
-              <p class="settings-note">These controls change the preview in this window. A desktop overlay isn’t available in this build.</p>
+              <p class="settings-note">These controls change the preview here; the separate overlay uses its own two-line test lyrics below.</p>
             </section>
           </div>
+
+          <section class="overlay-panel panel" aria-labelledby="overlay-heading">
+            <div class="panel-heading">
+              <div>
+                <div class="section-kicker">NATIVE WINDOW · TEST MODE</div>
+                <h2 id="overlay-heading">Desktop overlay</h2>
+              </div>
+              <span class="preview-badge"><span></span> TRANSPARENT</span>
+            </div>
+            <p class="overlay-description">Drag the overlay to move it. Disable click-through before dragging; position, size, and topmost settings apply immediately.</p>
+            <div class="overlay-lyrics-fields">
+              <label class="overlay-field">
+                <span class="control-label">LYRIC LINE 1</span>
+                <input id="overlay-line-1" type="text" maxlength="160" value="The quiet carries us through" />
+              </label>
+              <label class="overlay-field">
+                <span class="control-label">LYRIC LINE 2</span>
+                <input id="overlay-line-2" type="text" maxlength="160" value="We find our way into the dawn" />
+              </label>
+            </div>
+            <div class="overlay-options">
+              <label class="overlay-field">
+                <span class="control-label">POSITION X</span>
+                <input id="overlay-x" type="number" value="100" />
+              </label>
+              <label class="overlay-field">
+                <span class="control-label">POSITION Y</span>
+                <input id="overlay-y" type="number" value="100" />
+              </label>
+              <label class="overlay-field">
+                <span class="control-label">WIDTH</span>
+                <input id="overlay-width" type="number" min="200" max="4096" value="900" />
+              </label>
+              <label class="overlay-field">
+                <span class="control-label">HEIGHT</span>
+                <input id="overlay-height" type="number" min="80" max="2048" value="150" />
+              </label>
+              <label class="overlay-clickthrough">
+                <input id="overlay-click-through" type="checkbox" checked />
+                <span>Click-through</span>
+              </label>
+              <label class="overlay-always-on-top">
+                <input id="overlay-always-on-top" type="checkbox" checked />
+                <span>Always on top</span>
+              </label>
+            </div>
+            <div class="overlay-actions">
+              <button id="show-overlay" class="overlay-button overlay-button-primary" type="button">Show / update overlay</button>
+              <button id="hide-overlay" class="overlay-button" type="button">Hide overlay</button>
+              <span id="overlay-status" class="overlay-status" role="status" aria-live="polite">Overlay hidden</span>
+            </div>
+          </section>
 
           <section class="obs-panel panel" id="obs" aria-labelledby="obs-heading">
             <div class="obs-icon" aria-hidden="true">
@@ -199,7 +251,7 @@
             </div>
             <div class="obs-copy">
               <div class="obs-title-row"><h2 id="obs-heading">OBS Studio</h2><span class="unavailable-badge">NOT CONNECTED</span></div>
-              <p>Stream output isn’t available yet. OBS integration will appear here when it’s supported.</p>
+              <p>Capture the separate “Floating Lyrics Overlay” window in OBS using Window Capture. Choose Windows Graphics Capture for transparent-window output.</p>
             </div>
             <div class="obs-status"><span class="obs-status-dot"></span> No connection</div>
           </section>

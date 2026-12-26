@@ -16,6 +16,23 @@
         "title": "floating-lyrics",
         "width": 800,
         "height": 600
+      },
+      {
+        "label": "overlay",
+        "title": "Floating Lyrics Overlay",
+        "url": "overlay.html",
+        "width": 900,
+        "height": 150,
+        "x": 100,
+        "y": 100,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "resizable": false,
+        "focus": false
       }
     ],
     "security": {

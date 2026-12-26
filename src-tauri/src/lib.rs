@@ -1,14 +1,283 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
+use std::{
+    fs,
+    io::{Error as IoError, ErrorKind},
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent};
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OverlayLyrics {
+    primary_line: String,
+    secondary_line: String,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OverlaySettings {
+    primary_line: String,
+    secondary_line: String,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    click_through: bool,
+    always_on_top: bool,
+}
+
+impl Default for OverlaySettings {
+    fn default() -> Self {
+        Self {
+            primary_line: "The quiet carries us through".into(),
+            secondary_line: "We find our way into the dawn".into(),
+            x: 100,
+            y: 100,
+            width: 900,
+            height: 150,
+            click_through: true,
+            always_on_top: true,
+        }
+    }
+}
+
+struct OverlayState {
+    settings: Mutex<OverlaySettings>,
+    settings_path: PathBuf,
+}
+
+fn overlay_window(app: &AppHandle) -> Result<WebviewWindow, String> {
+    app.get_webview_window("overlay")
+        .ok_or_else(|| "The lyric overlay window is unavailable.".to_string())
+}
+
+fn validate_settings(settings: &OverlaySettings) -> Result<(), String> {
+    if settings.primary_line.trim().is_empty() || settings.secondary_line.trim().is_empty() {
+        return Err("Enter both lyric lines before applying overlay settings.".into());
+    }
+    if !(200..=4096).contains(&settings.width) || !(80..=2048).contains(&settings.height) {
+        return Err("Overlay size must be between 200×80 and 4096×2048 pixels.".into());
+    }
+    Ok(())
+}
+
+fn load_settings(path: &Path) -> Result<OverlaySettings, String> {
+    let contents = match fs::read_to_string(path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(OverlaySettings::default()),
+        Err(error) => return Err(format!("Could not read overlay settings: {error}")),
+    };
+
+    let settings: OverlaySettings = serde_json::from_str(&contents)
+        .map_err(|error| format!("Could not parse saved overlay settings: {error}"))?;
+    validate_settings(&settings)?;
+    Ok(settings)
+}
+
+fn save_settings(path: &Path, settings: &OverlaySettings) -> Result<(), String> {
+    let directory = path
+        .parent()
+        .ok_or_else(|| "The overlay settings directory is invalid.".to_string())?;
+    fs::create_dir_all(directory)
+        .map_err(|error| format!("Could not create the overlay settings directory: {error}"))?;
+
+    let contents = serde_json::to_vec_pretty(settings)
+        .map_err(|error| format!("Could not serialize overlay settings: {error}"))?;
+    let temporary_path = path.with_extension("json.tmp");
+    fs::write(&temporary_path, contents)
+        .map_err(|error| format!("Could not write overlay settings: {error}"))?;
+    if let Err(error) = fs::rename(&temporary_path, path) {
+        let _ = fs::remove_file(&temporary_path);
+        return Err(format!("Could not save overlay settings: {error}"));
+    }
+    Ok(())
+}
+
+fn apply_native_settings(
+    window: &WebviewWindow,
+    settings: &OverlaySettings,
+) -> Result<(), String> {
+    window
+        .set_size(tauri::Size::Logical(tauri::LogicalSize::new(
+            f64::from(settings.width),
+            f64::from(settings.height),
+        )))
+        .map_err(|error| format!("Could not resize the overlay: {error}"))?;
+    window
+        .set_position(tauri::Position::Logical(tauri::LogicalPosition::new(
+            f64::from(settings.x),
+            f64::from(settings.y),
+        )))
+        .map_err(|error| format!("Could not reposition the overlay: {error}"))?;
+    window
+        .set_always_on_top(settings.always_on_top)
+        .map_err(|error| format!("Could not update always-on-top mode: {error}"))?;
+    window
+        .set_ignore_cursor_events(settings.click_through)
+        .map_err(|error| format!("Could not update click-through mode: {error}"))?;
+    Ok(())
+}
+
+fn emit_settings_to_dashboard(app: &AppHandle, settings: &OverlaySettings) -> Result<(), String> {
+    app.emit_to("main", "overlay-settings-updated", settings)
+        .map_err(|error| format!("Could not update dashboard settings: {error}"))
+}
+
+fn apply_overlay_settings(
+    app: &AppHandle,
+    state: &OverlayState,
+    settings: OverlaySettings,
+) -> Result<(), String> {
+    validate_settings(&settings)?;
+    let window = overlay_window(app)?;
+    apply_native_settings(&window, &settings)?;
+    window
+        .emit(
+            "lyrics-update",
+            OverlayLyrics {
+                primary_line: settings.primary_line.clone(),
+                secondary_line: settings.secondary_line.clone(),
+            },
+        )
+        .map_err(|error| format!("Could not update overlay text: {error}"))?;
+
+    let mut current = state
+        .settings
+        .lock()
+        .map_err(|_| "Could not update overlay settings.".to_string())?;
+    save_settings(&state.settings_path, &settings)?;
+    *current = settings.clone();
+    drop(current);
+    emit_settings_to_dashboard(app, &settings)
+}
+
+fn persist_drag_position(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    position: PhysicalPosition<i32>,
+) -> Result<(), String> {
+    let scale_factor = window
+        .scale_factor()
+        .map_err(|error| format!("Could not read overlay scale factor: {error}"))?;
+    let logical_position: tauri::LogicalPosition<f64> = position.to_logical(scale_factor);
+    let state = app.state::<OverlayState>();
+    let mut settings = state
+        .settings
+        .lock()
+        .map_err(|_| "Could not update dragged overlay position.".to_string())?;
+    let x = logical_position.x.round() as i32;
+    let y = logical_position.y.round() as i32;
+    if settings.x == x && settings.y == y {
+        return Ok(());
+    }
+
+    settings.x = x;
+    settings.y = y;
+    if let Err(error) = save_settings(&state.settings_path, &settings) {
+        drop(settings);
+        if let Err(report_error) = app.emit_to("main", "overlay-settings-error", error.clone()) {
+            eprintln!("Could not report overlay settings error: {report_error}");
+        }
+        return Err(error);
+    }
+    let updated = settings.clone();
+    drop(settings);
+    emit_settings_to_dashboard(app, &updated)
+}
+
 #[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
+fn get_overlay_lyrics(state: tauri::State<'_, OverlayState>) -> Result<OverlayLyrics, String> {
+    state
+        .settings
+        .lock()
+        .map(|settings| OverlayLyrics {
+            primary_line: settings.primary_line.clone(),
+            secondary_line: settings.secondary_line.clone(),
+        })
+        .map_err(|_| "Could not read the overlay lyrics.".to_string())
+}
+
+#[tauri::command]
+fn get_overlay_settings(
+    state: tauri::State<'_, OverlayState>,
+) -> Result<OverlaySettings, String> {
+    state
+        .settings
+        .lock()
+        .map(|settings| settings.clone())
+        .map_err(|_| "Could not read overlay settings.".to_string())
+}
+
+#[tauri::command]
+fn update_overlay_settings(
+    app: AppHandle,
+    state: tauri::State<'_, OverlayState>,
+    settings: OverlaySettings,
+) -> Result<(), String> {
+    apply_overlay_settings(&app, state.inner(), settings)
+}
+
+#[tauri::command]
+fn show_overlay(
+    app: AppHandle,
+    state: tauri::State<'_, OverlayState>,
+    settings: OverlaySettings,
+) -> Result<(), String> {
+    apply_overlay_settings(&app, state.inner(), settings)?;
+    overlay_window(&app)?
+        .show()
+        .map_err(|error| format!("Could not show the overlay: {error}"))
+}
+
+#[tauri::command]
+fn hide_overlay(app: AppHandle) -> Result<(), String> {
+    overlay_window(&app)?
+        .hide()
+        .map_err(|error| format!("Could not hide the overlay: {error}"))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
+        .setup(|app| {
+            let settings_path = app
+                .path()
+                .app_config_dir()?
+                .join("overlay-settings.json");
+            let settings = load_settings(&settings_path)
+                .map_err(|error| IoError::new(ErrorKind::Other, error))?;
+            app.manage(OverlayState {
+                settings: Mutex::new(settings.clone()),
+                settings_path,
+            });
+
+            let window = app
+                .get_webview_window("overlay")
+                .ok_or_else(|| IoError::new(ErrorKind::NotFound, "Overlay window is unavailable"))?;
+            apply_native_settings(&window, &settings)
+                .map_err(|error| IoError::new(ErrorKind::Other, error))?;
+
+            let app_handle = app.handle().clone();
+            let moved_window = window.clone();
+            window.on_window_event(move |event| {
+                if let WindowEvent::Moved(position) = event {
+                    if let Err(error) =
+                        persist_drag_position(&app_handle, &moved_window, *position)
+                    {
+                        eprintln!("{error}");
+                    }
+                }
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_overlay_lyrics,
+            get_overlay_settings,
+            update_overlay_settings,
+            show_overlay,
+            hide_overlay
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

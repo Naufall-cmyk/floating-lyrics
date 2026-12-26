@@ -1,27 +1,23 @@
 # Implementation Plan
 
-## Current milestone: Desktop interface and audit
+## Current milestone: Native desktop overlay
 
-**Status: Complete**
+**Status: Implemented; Windows runtime verification in progress.**
 
-- Built the dark desktop interface and responsive navigation.
-- Added working in-window typeface, size, backdrop, and alignment preview controls.
-- Marked media, lyrics, desktop overlay, and OBS integration as unavailable rather than simulating those features.
-- Fixed navigation selection so it follows direct hash navigation, browser history, and the home link.
-- Clarified source and preview labels to avoid implying unavailable integrations.
+- Added a separate, initially hidden Tauri 2 window with transparent background, no decorations, always-on-top behavior, and no taskbar entry.
+- Added two manually editable test lyric lines, logical-pixel position and size controls, and a click-through toggle.
+- Added a dedicated overlay page with transparent CSS and only the two lyric lines.
+- Added native drag-to-move behavior, immediate dashboard size/position/topmost updates, and local persistence for overlay settings.
+- Added Windows OBS Window Capture setup guidance.
 
-## Audit results
+## Verification
 
-- **Compilation:** `npm.cmd run build` passes (TypeScript and Vite); `cargo check` passes for the Tauri backend.
-- **Runtime:** Loaded the app in the browser at narrow and desktop widths. No page or console errors were observed. Verified typography, size, backdrop, alignment, navigation, and no horizontal overflow at a 390 px viewport.
-- **Existing behavior:** No working media, lyric retrieval, overlay, or OBS integration was present in the implementation. The Rust `greet` command is starter-template code and is not exposed by the UI.
-- **Missing functionality:** Real media-source detection, lyrics retrieval/synchronization, a native floating overlay, persistent user preferences, and OBS output are not implemented. They remain explicit product work, not simulated UI.
-- **Performance:** Frontend output is small (about 4.27 kB gzipped CSS and 0.90 kB gzipped JavaScript). Fonts load from Google Fonts; system fallbacks work if the service is unavailable, but the custom typefaces require network access.
+- **Build:** `npm run build` passes TypeScript and Vite; both `index.html` and `overlay.html` are emitted. `cargo check` passes.
+- **Windows runtime:** Launched the Tauri app and observed both lyric lines in the separate overlay window. The geometry controls were verified against 150% display scaling.
+- **Transparency:** The Tauri window and WebView are configured transparent, and the overlay uses transparent document backgrounds. The available window screenshot flattened the background to white, so it could not independently prove desktop alpha compositing.
+- **OBS:** OBS Studio was not installed. The user chose to skip its installation, so Window Capture compatibility remains unverified.
 
-## Future work — not started
+## Remaining work
 
-1. **Media and lyrics:** Choose supported media sources and a lyrics provider; implement real source state and synchronized lyrics.
-2. **Native overlay and preferences:** Create the desktop overlay window and persist its actual appearance settings.
-3. **OBS output:** Implement and verify an OBS-compatible output path and connection state.
-
-Do not treat the future work above as implemented. Confirm provider and platform requirements before starting those milestones.
+1. **Media and lyrics:** Select supported media sources and a lyrics provider; implement real source state and synchronization.
+2. **OBS validation:** Verify the overlay with OBS Window Capture on a Windows machine with OBS installed.
