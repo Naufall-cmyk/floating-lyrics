@@ -84,6 +84,38 @@ pub struct MediaStatePayload {
     pub last_event: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MediaControlAction {
+    Play,
+    Pause,
+    Toggle,
+    Next,
+    Previous,
+}
+
+impl MediaControlAction {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Play => "Play",
+            Self::Pause => "Pause",
+            Self::Toggle => "Play/Pause toggle",
+            Self::Next => "Next track",
+            Self::Previous => "Previous track",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaControlResult {
+    pub action: MediaControlAction,
+    pub source_id: String,
+    pub source_name: String,
+    /// Windows accepted the request; this does not confirm the playback state changed.
+    pub accepted: bool,
+}
+
 /// Shared handle to the latest media snapshot.
 pub type SharedMediaState = Arc<Mutex<MediaStatePayload>>;
 
@@ -401,6 +433,10 @@ mod platform {
         TimelinePropertiesChanged(String),
         SelectSource(Option<String>, Sender<MediaStatePayload>),
         Refresh(Sender<MediaStatePayload>),
+        Control(
+            MediaControlAction,
+            Sender<Result<MediaControlResult, String>>,
+        ),
         Shutdown,
     }
 
@@ -890,6 +926,109 @@ mod platform {
             }
             (self.on_update)(payload);
         }
+
+        fn execute_control(
+            &self,
+            action: MediaControlAction,
+            state: &MediaStatePayload,
+        ) -> Result<MediaControlResult, String> {
+            if !state.supported {
+                return Err("Windows GSMTC media controls are not supported.".to_string());
+            }
+            if let Some(error) = &state.error {
+                return Err(format!(
+                    "Could not refresh the active media session: {error}"
+                ));
+            }
+
+            let track = state
+                .track
+                .as_ref()
+                .ok_or_else(|| "No compatible active media session is available.".to_string())?;
+            let source_id = track.source_id.clone();
+            let source_name = track.source_name.clone();
+            let session = self
+                .subscriptions
+                .get(&source_id)
+                .map(|subscription| subscription.session.clone())
+                .ok_or_else(|| {
+                    format!(
+                        "Media session '{}' is no longer available. Refresh media sources and try again.",
+                        source_name
+                    )
+                })?;
+
+            let playback_info = session.GetPlaybackInfo().map_err(|error| {
+                format!(
+                    "Media session '{}' disconnected before the {} command: {error}",
+                    source_name,
+                    action.label()
+                )
+            })?;
+            let controls = playback_info.Controls().map_err(|error| {
+                format!(
+                    "Could not read playback controls for '{}': {error}",
+                    source_name
+                )
+            })?;
+            let enabled = match action {
+                MediaControlAction::Play => controls.IsPlayEnabled(),
+                MediaControlAction::Pause => controls.IsPauseEnabled(),
+                MediaControlAction::Toggle => controls.IsPlayPauseToggleEnabled(),
+                MediaControlAction::Next => controls.IsNextEnabled(),
+                MediaControlAction::Previous => controls.IsPreviousEnabled(),
+            }
+            .map_err(|error| {
+                format!(
+                    "Could not verify {} support for '{}': {error}",
+                    action.label(),
+                    source_name
+                )
+            })?;
+            if !enabled {
+                return Err(format!(
+                    "Media session '{}' does not support {}.",
+                    source_name,
+                    action.label()
+                ));
+            }
+
+            let operation = match action {
+                MediaControlAction::Play => session.TryPlayAsync(),
+                MediaControlAction::Pause => session.TryPauseAsync(),
+                MediaControlAction::Toggle => session.TryTogglePlayPauseAsync(),
+                MediaControlAction::Next => session.TrySkipNextAsync(),
+                MediaControlAction::Previous => session.TrySkipPreviousAsync(),
+            }
+            .map_err(|error| {
+                format!(
+                    "Could not send {} command to '{}': {error}",
+                    action.label(),
+                    source_name
+                )
+            })?;
+            let accepted = operation.join().map_err(|error| {
+                format!(
+                    "Media session '{}' disconnected or failed while processing {}: {error}",
+                    source_name,
+                    action.label()
+                )
+            })?;
+            if !accepted {
+                return Err(format!(
+                    "Media session '{}' did not accept the {} command.",
+                    source_name,
+                    action.label()
+                ));
+            }
+
+            Ok(MediaControlResult {
+                action,
+                source_id,
+                source_name,
+                accepted,
+            })
+        }
     }
 
     pub struct MediaService {
@@ -978,6 +1117,24 @@ mod platform {
             reply_rx
                 .recv_timeout(Duration::from_secs(5))
                 .map_err(|_| "Timed out refreshing media sources.".to_string())
+        }
+
+        pub fn control(&self, action: MediaControlAction) -> Result<MediaControlResult, String> {
+            let (reply_tx, reply_rx) = mpsc::channel();
+            self.tx
+                .send(WorkerEvent::Control(action, reply_tx))
+                .map_err(|_| "Windows GSMTC watcher is not running.".to_string())?;
+            match reply_rx.recv_timeout(Duration::from_secs(5)) {
+                Ok(result) => result,
+                Err(RecvTimeoutError::Timeout) => Err(format!(
+                    "Timed out waiting for the {} command result; its outcome is unknown.",
+                    action.label()
+                )),
+                Err(RecvTimeoutError::Disconnected) => Err(format!(
+                    "The GSMTC watcher stopped before reporting the {} command result; its outcome is unknown.",
+                    action.label()
+                )),
+            }
         }
     }
 
@@ -1118,6 +1275,10 @@ mod platform {
             let mut should_shutdown = false;
             let mut reason = "updated";
             let mut pending_replies: Vec<Sender<MediaStatePayload>> = Vec::new();
+            let mut pending_controls: Vec<(
+                MediaControlAction,
+                Sender<Result<MediaControlResult, String>>,
+            )> = Vec::new();
             let active_id = ctx.last_track.as_ref().map(|t| t.source_id.clone());
 
             for event in events {
@@ -1164,6 +1325,9 @@ mod platform {
                         }
                         pending_replies.push(reply);
                     }
+                    WorkerEvent::Control(action, reply) => {
+                        pending_controls.push((action, reply));
+                    }
                 }
             }
 
@@ -1171,12 +1335,18 @@ mod platform {
                 for reply in pending_replies {
                     let _ = reply.send(ctx.shared.lock().map(|g| g.clone()).unwrap_or_default());
                 }
+                for (_, reply) in pending_controls {
+                    let _ = reply.send(Err("Windows GSMTC watcher is shutting down.".to_string()));
+                }
                 break;
             }
 
             let payload = ctx.refresh_state(&manager, &tx, reason, false);
             for reply in pending_replies {
                 let _ = reply.send(payload.clone());
+            }
+            for (action, reply) in pending_controls {
+                let _ = reply.send(ctx.execute_control(action, &payload));
             }
         }
 
@@ -1232,6 +1402,10 @@ mod platform {
 
         pub fn refresh(&self) -> Result<MediaStatePayload, String> {
             Ok(self.state())
+        }
+
+        pub fn control(&self, _action: MediaControlAction) -> Result<MediaControlResult, String> {
+            Err("Windows GSMTC is only available on Windows.".to_string())
         }
     }
 }

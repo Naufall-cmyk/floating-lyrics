@@ -642,7 +642,7 @@
       <!-- ==================== FLOATING BOTTOM PLAYER ==================== -->
       <div class="player-dock-wrap">
         <section class="floating-player glass-strong" aria-label="Now playing dock">
-          <!-- Left Controls (BitChord order; reflects real read-only GSMTC playback state) -->
+          <!-- Left Controls -->
           <div class="player-controls">
             <button
               type="button"
@@ -658,9 +658,10 @@
             <button
               type="button"
               class="icon-btn"
+              id="player-previous"
               disabled
-              aria-label="Previous track (read-only session)"
-              title="Playback control is read-only — switch tracks in your media player"
+              aria-label="Previous track"
+              title="Previous track"
             >
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M6 5.5h2v13H6v-13Zm3.4 6.5L18.5 6v12L9.4 12Z" />
@@ -670,8 +671,9 @@
               type="button"
               class="player-play-btn"
               id="player-play-indicator"
-              aria-label="Playback status: standing by"
-              title="Reflects real Windows playback status (read-only)"
+              disabled
+              aria-label="Playback controls unavailable: no active media session"
+              title="No active media session"
             >
               <svg id="player-play-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M8 5.5v13l11-6.5L8 5.5Z" />
@@ -684,9 +686,10 @@
             <button
               type="button"
               class="icon-btn"
+              id="player-next"
               disabled
-              aria-label="Next track (read-only session)"
-              title="Playback control is read-only — switch tracks in your media player"
+              aria-label="Next track"
+              title="Next track"
             >
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M16 5.5h2v13h-2v-13ZM14.6 12 5.5 6v12l9.1-6Z" />

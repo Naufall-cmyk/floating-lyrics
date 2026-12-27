@@ -374,7 +374,9 @@ const refreshProviderBtn = document.querySelector<HTMLButtonElement>("#refresh-p
 const cacheStatusNote = document.querySelector<HTMLElement>("#cache-status-note");
 
 // Floating Bottom Player
+const playerPreviousButton = document.querySelector<HTMLButtonElement>("#player-previous");
 const playerPlayIndicator = document.querySelector<HTMLButtonElement>("#player-play-indicator");
+const playerNextButton = document.querySelector<HTMLButtonElement>("#player-next");
 const playerPlaySvg = document.querySelector<HTMLElement>("#player-play-svg");
 const playerPauseSvg = document.querySelector<HTMLElement>("#player-pause-svg");
 const playerCover = document.querySelector<HTMLElement>("#player-cover");
@@ -408,6 +410,7 @@ const popoverActionAppearance = document.querySelector<HTMLButtonElement>("#popo
 
 let activeView: ViewId = "home";
 let isOverlayVisible = false;
+let isMediaControlPending = false;
 let latestMediaState: MediaStatePayload | null = null;
 let lastOptionsSignature = "";
 let lastSessionsUiSignature = "";
@@ -1124,6 +1127,41 @@ function tickPosition(): void {
   }
 }
 
+type MediaControlCommand =
+  | "media_play"
+  | "media_pause"
+  | "media_toggle"
+  | "media_next"
+  | "media_previous";
+
+function updateMediaControlAvailability(state: MediaStatePayload | null = latestMediaState): void {
+  const canControl = Boolean(state?.supported && state.track && !state.error && !isMediaControlPending);
+  for (const button of [playerPreviousButton, playerPlayIndicator, playerNextButton]) {
+    if (button) button.disabled = !canControl;
+  }
+}
+
+async function runMediaControl(command: MediaControlCommand): Promise<void> {
+  if (!latestMediaState?.track || isMediaControlPending) return;
+
+  isMediaControlPending = true;
+  updateMediaControlAvailability();
+  try {
+    // The returned result only confirms command acceptance; playback state comes from GSMTC events.
+    await invoke(command);
+  } catch (error) {
+    if (headerStatusText) headerStatusText.textContent = `Music control failed: ${String(error)}`;
+    headerStatus?.classList.add("is-error");
+  } finally {
+    isMediaControlPending = false;
+    updateMediaControlAvailability();
+  }
+}
+
+playerPreviousButton?.addEventListener("click", () => void runMediaControl("media_previous"));
+playerPlayIndicator?.addEventListener("click", () => void runMediaControl("media_toggle"));
+playerNextButton?.addEventListener("click", () => void runMediaControl("media_next"));
+
 async function selectMediaSource(sourceId: string | null): Promise<void> {
   try {
     const updated = await invoke<MediaStatePayload>("select_media_source", { sourceId });
@@ -1331,6 +1369,7 @@ function renderMediaState(state: MediaStatePayload): void {
   const isPlaying = Boolean(track?.isPlaying);
   const isPaused = track?.playbackStatus === "paused";
   const hasError = Boolean(state.error);
+  updateMediaControlAvailability(state);
 
   headerStatus?.classList.toggle("is-playing", isPlaying && !hasError);
   headerStatus?.classList.toggle("is-paused", isPaused && !hasError);
@@ -1347,15 +1386,17 @@ function renderMediaState(state: MediaStatePayload): void {
     }
   }
 
-  // Player Play/Pause visual indicator (real read-only state)
+  // The icon mirrors event-driven playback state; clicks send a separate toggle request.
   playerPlayIndicator?.classList.toggle("is-playing", isPlaying);
   if (playerPlaySvg) playerPlaySvg.hidden = isPlaying;
   if (playerPauseSvg) playerPauseSvg.hidden = !isPlaying;
   if (playerPlayIndicator) {
+    const controlLabel = isPlaying ? "Pause playback" : "Play playback";
     playerPlayIndicator.setAttribute(
       "aria-label",
-      track ? `Playback status: ${formatPlaybackStatus(track.playbackStatus)}` : "Playback status: standing by",
+      track ? controlLabel : "Playback controls unavailable: no active media session",
     );
+    playerPlayIndicator.title = track ? controlLabel : "No active media session";
   }
   if (heroTrackPlayIcon) {
     heroTrackPlayIcon.replaceChildren();

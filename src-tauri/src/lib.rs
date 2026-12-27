@@ -2,7 +2,7 @@ mod lyrics;
 mod media;
 
 use lyrics::{LyricsErrorPayload, LyricsProviderStatus, LyricsQuery, LyricsResult, LyricsService};
-use media::{MediaService, MediaStatePayload};
+use media::{MediaControlAction, MediaControlResult, MediaService, MediaStatePayload};
 use std::{
     fs,
     io::{Error as IoError, ErrorKind},
@@ -304,6 +304,31 @@ fn refresh_media_sources(
 }
 
 #[tauri::command]
+fn media_play(media: tauri::State<'_, MediaService>) -> Result<MediaControlResult, String> {
+    media.control(MediaControlAction::Play)
+}
+
+#[tauri::command]
+fn media_pause(media: tauri::State<'_, MediaService>) -> Result<MediaControlResult, String> {
+    media.control(MediaControlAction::Pause)
+}
+
+#[tauri::command]
+fn media_toggle(media: tauri::State<'_, MediaService>) -> Result<MediaControlResult, String> {
+    media.control(MediaControlAction::Toggle)
+}
+
+#[tauri::command]
+fn media_next(media: tauri::State<'_, MediaService>) -> Result<MediaControlResult, String> {
+    media.control(MediaControlAction::Next)
+}
+
+#[tauri::command]
+fn media_previous(media: tauri::State<'_, MediaService>) -> Result<MediaControlResult, String> {
+    media.control(MediaControlAction::Previous)
+}
+
+#[tauri::command]
 async fn fetch_lyrics(
     lyrics: tauri::State<'_, Arc<LyricsService>>,
     title: String,
@@ -403,6 +428,11 @@ pub fn run() {
             get_media_state,
             select_media_source,
             refresh_media_sources,
+            media_play,
+            media_pause,
+            media_toggle,
+            media_next,
+            media_previous,
             fetch_lyrics,
             get_lyrics_provider_status,
             clear_lyrics_cache
