@@ -29,6 +29,7 @@ windows = { version = "0.62.2", features = [
     "Foundation_Collections",
     "Media",
     "Media_Control",
+    "Win32_Networking_WinHttp",
     "Win32_System_WinRT",
 ] }
 

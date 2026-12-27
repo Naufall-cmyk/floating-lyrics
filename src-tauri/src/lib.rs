@@ -1,5 +1,7 @@
+mod lyrics;
 mod media;
 
+use lyrics::{LyricsErrorPayload, LyricsProviderStatus, LyricsQuery, LyricsResult, LyricsService};
 use media::{MediaService, MediaStatePayload};
 use std::{
     fs,
@@ -46,6 +48,7 @@ impl Default for OverlaySettings {
 
 struct OverlayState {
     settings: Mutex<OverlaySettings>,
+    live_lyrics: Mutex<Option<OverlayLyrics>>,
     settings_path: PathBuf,
 }
 
@@ -134,14 +137,17 @@ fn apply_overlay_settings(
     validate_settings(&settings)?;
     let window = overlay_window(app)?;
     apply_native_settings(&window, &settings)?;
+    let overlay_lyrics = state
+        .live_lyrics
+        .lock()
+        .ok()
+        .and_then(|guard| guard.clone())
+        .unwrap_or_else(|| OverlayLyrics {
+            primary_line: settings.primary_line.clone(),
+            secondary_line: settings.secondary_line.clone(),
+        });
     window
-        .emit(
-            "lyrics-update",
-            OverlayLyrics {
-                primary_line: settings.primary_line.clone(),
-                secondary_line: settings.secondary_line.clone(),
-            },
-        )
+        .emit("lyrics-update", overlay_lyrics)
         .map_err(|error| format!("Could not update overlay text: {error}"))?;
 
     let mut current = state
@@ -190,6 +196,11 @@ fn persist_drag_position(
 
 #[tauri::command]
 fn get_overlay_lyrics(state: tauri::State<'_, OverlayState>) -> Result<OverlayLyrics, String> {
+    if let Ok(live) = state.live_lyrics.lock() {
+        if let Some(lyrics) = live.as_ref() {
+            return Ok(lyrics.clone());
+        }
+    }
     state
         .settings
         .lock()
@@ -198,6 +209,39 @@ fn get_overlay_lyrics(state: tauri::State<'_, OverlayState>) -> Result<OverlayLy
             secondary_line: settings.secondary_line.clone(),
         })
         .map_err(|_| "Could not read the overlay lyrics.".to_string())
+}
+
+#[tauri::command]
+fn set_live_overlay_lyrics(
+    app: AppHandle,
+    state: tauri::State<'_, OverlayState>,
+    lyrics: Option<OverlayLyrics>,
+) -> Result<(), String> {
+    let payload = match lyrics {
+        Some(live) => {
+            if let Ok(mut guard) = state.live_lyrics.lock() {
+                *guard = Some(live.clone());
+            }
+            live
+        }
+        None => {
+            if let Ok(mut guard) = state.live_lyrics.lock() {
+                *guard = None;
+            }
+            state
+                .settings
+                .lock()
+                .map(|settings| OverlayLyrics {
+                    primary_line: settings.primary_line.clone(),
+                    secondary_line: settings.secondary_line.clone(),
+                })
+                .map_err(|_| "Could not read the overlay lyrics.".to_string())?
+        }
+    };
+
+    overlay_window(&app)?
+        .emit("lyrics-update", payload)
+        .map_err(|error| format!("Could not update overlay text: {error}"))
 }
 
 #[tauri::command]
@@ -259,21 +303,67 @@ fn refresh_media_sources(
     media.refresh()
 }
 
+#[tauri::command]
+async fn fetch_lyrics(
+    lyrics: tauri::State<'_, Arc<LyricsService>>,
+    title: String,
+    artist: String,
+    album: Option<String>,
+    duration_ms: Option<u64>,
+    force_refresh: Option<bool>,
+) -> Result<LyricsResult, LyricsErrorPayload> {
+    let service = Arc::clone(lyrics.inner());
+    let query = LyricsQuery {
+        title,
+        artist,
+        album,
+        duration_ms,
+    };
+    let force = force_refresh.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || service.lookup(&query, force))
+        .await
+        .map_err(|err| LyricsErrorPayload {
+            kind: "internal",
+            message: format!("Lyrics lookup task failed: {err}"),
+            retry_after_secs: None,
+        })?
+        .map_err(LyricsErrorPayload::from)
+}
+
+#[tauri::command]
+fn get_lyrics_provider_status(
+    lyrics: tauri::State<'_, Arc<LyricsService>>,
+) -> LyricsProviderStatus {
+    lyrics.provider_status()
+}
+
+#[tauri::command]
+fn clear_lyrics_cache(
+    lyrics: tauri::State<'_, Arc<LyricsService>>,
+) -> Result<usize, LyricsErrorPayload> {
+    lyrics.clear_cache().map_err(LyricsErrorPayload::from)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let settings_path = app
-                .path()
-                .app_config_dir()?
-                .join("overlay-settings.json");
+            let config_dir = app.path().app_config_dir()?;
+            let settings_path = config_dir.join("overlay-settings.json");
             let settings = load_settings(&settings_path)
                 .map_err(|error| IoError::new(ErrorKind::Other, error))?;
             app.manage(OverlayState {
                 settings: Mutex::new(settings.clone()),
+                live_lyrics: Mutex::new(None),
                 settings_path,
             });
+
+            let lyrics_cache_path = config_dir.join("lyrics-cache.json");
+            let lyrics_service = Arc::new(LyricsService::with_default_lrclib(Some(
+                lyrics_cache_path,
+            )));
+            app.manage(lyrics_service);
 
             let media_app_handle = app.handle().clone();
             let media_service = MediaService::start(Arc::new(move |payload| {
@@ -305,13 +395,17 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_overlay_lyrics,
+            set_live_overlay_lyrics,
             get_overlay_settings,
             update_overlay_settings,
             show_overlay,
             hide_overlay,
             get_media_state,
             select_media_source,
-            refresh_media_sources
+            refresh_media_sources,
+            fetch_lyrics,
+            get_lyrics_provider_status,
+            clear_lyrics_cache
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

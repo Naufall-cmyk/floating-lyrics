@@ -46,9 +46,48 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-shadow: 0 2px 3px #000, 0 0 8px #000;
+  will-change: transform, opacity;
 }
 
 .lyrics p + p {
+  color: rgba(255, 255, 255, 0.82);
   font-size: clamp(17px, 4vw, 38px);
   font-weight: 500;
+}
+
+.lyrics p.is-entering {
+  animation: overlay-line-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lyrics p + p.is-entering {
+  animation: overlay-next-enter 380ms 40ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes overlay-line-enter {
+  from {
+    opacity: 0.2;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes overlay-next-enter {
+  from {
+    opacity: 0.15;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyrics p.is-entering,
+  .lyrics p + p.is-entering {
+    animation: none;
+  }
 }

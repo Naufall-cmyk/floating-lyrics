@@ -383,6 +383,7 @@ function tickPosition(): void {
   positionFrameId = null;
   const track = latestMediaState?.track ?? null;
   renderTimeline(track);
+  syncDisplayedLyrics(track);
   if (track?.isPlaying) {
     positionFrameId = window.requestAnimationFrame(tickPosition);
   }
@@ -500,10 +501,321 @@ function renderMediaState(state: MediaStatePayload): void {
 
   stopPositionLoop();
   renderTimeline(track);
+  maybeFetchLyricsForTrack(track, false);
+  syncDisplayedLyrics(track);
   if (track?.isPlaying) {
     positionFrameId = window.requestAnimationFrame(tickPosition);
   }
 }
+
+// LRCLIB live lyrics fetching and synchronization
+interface LyricLine {
+  timestampMs: number;
+  text: string;
+}
+
+interface LyricsSourceInfo {
+  provider: string;
+  displayName: string;
+  recordId: number | null;
+  sourceUrl: string | null;
+  termsUrl: string | null;
+  attribution: string;
+  licenseNote: string;
+}
+
+interface LyricsResult {
+  matchedTitle: string;
+  matchedArtist: string;
+  matchedAlbum: string | null;
+  matchedDurationMs: number | null;
+  durationDiffMs: number | null;
+  kind: "synced" | "plain" | "instrumental";
+  lines: LyricLine[];
+  plainLyrics: string | null;
+  syncedLrc: string | null;
+  fromCache: boolean;
+  source: LyricsSourceInfo;
+}
+
+interface LyricsErrorPayload {
+  kind: string;
+  message: string;
+  retryAfterSecs: number | null;
+}
+
+const lyricsBadge = document.querySelector<HTMLElement>("#lyrics-badge");
+const lyricsBadgeText = document.querySelector<HTMLElement>("#lyrics-badge-text");
+const refreshLyricsButton = document.querySelector<HTMLButtonElement>("#refresh-lyrics");
+const stageSourceLabel = document.querySelector<HTMLElement>("#stage-source-label");
+const stageMetaLabel = document.querySelector<HTMLElement>("#stage-meta-label");
+const stageEmpty = document.querySelector<HTMLElement>("#stage-empty");
+const stageEmptyText = document.querySelector<HTMLElement>("#stage-empty-text");
+const stageSynced = document.querySelector<HTMLElement>("#stage-synced");
+const stagePrevLine = document.querySelector<HTMLElement>("#stage-prev-line");
+const stageActiveLine = document.querySelector<HTMLElement>("#stage-active-line");
+const stageNextLine = document.querySelector<HTMLElement>("#stage-next-line");
+const stagePlain = document.querySelector<HTMLElement>("#stage-plain");
+const stagePlainText = document.querySelector<HTMLElement>("#stage-plain-text");
+const stageGhostLines = document.querySelector<HTMLElement>("#stage-ghost-lines");
+const lyricsCaptionText = document.querySelector<HTMLElement>("#lyrics-caption-text");
+const overlaySyncLive = document.querySelector<HTMLInputElement>("#overlay-sync-live");
+
+let currentTrackKey: string | null = null;
+let currentLyrics: LyricsResult | null = null;
+let lyricsRequestSeq = 0;
+let lastActiveLineIdx: number | null | "unset" = "unset";
+let lastOverlayKey = "";
+
+function buildTrackKey(track: TrackSnapshot): string {
+  const durationBucket =
+    track.durationMs !== null ? Math.round(track.durationMs / 2000) : "none";
+  return `${track.title.trim().toLowerCase()}|${track.artist.trim().toLowerCase()}|${durationBucket}`;
+}
+
+function setLyricsBadge(label: string, tone: "idle" | "synced" | "plain" | "error"): void {
+  if (lyricsBadgeText) lyricsBadgeText.textContent = label;
+  lyricsBadge?.classList.toggle("is-synced", tone === "synced");
+  lyricsBadge?.classList.toggle("is-plain", tone === "plain");
+  lyricsBadge?.classList.toggle("is-error", tone === "error");
+}
+
+function showLyricsEmpty(message: string, metaLabel = "STANDING BY"): void {
+  if (stageEmpty) stageEmpty.hidden = false;
+  if (stageSynced) stageSynced.hidden = true;
+  if (stagePlain) stagePlain.hidden = true;
+  if (stageGhostLines) stageGhostLines.hidden = false;
+  if (stageEmptyText) stageEmptyText.textContent = message;
+  if (stageMetaLabel) stageMetaLabel.textContent = metaLabel;
+}
+
+function pushLiveOverlayLyrics(primaryLine: string, secondaryLine: string): void {
+  if (!overlaySyncLive?.checked) return;
+  const key = `${primaryLine}\0${secondaryLine}`;
+  if (key === lastOverlayKey) return;
+  lastOverlayKey = key;
+  void invoke("set_live_overlay_lyrics", {
+    lyrics: { primaryLine, secondaryLine },
+  }).catch((error: unknown) => {
+    console.error("Could not update live overlay lyrics:", error);
+  });
+}
+
+function resetLiveOverlayToManual(): void {
+  lastOverlayKey = "";
+  void invoke("set_live_overlay_lyrics", { lyrics: null }).catch((error: unknown) => {
+    console.error("Could not restore manual overlay lyrics:", error);
+  });
+}
+
+function findActiveLineIndex(lines: LyricLine[], positionMs: number): number | null {
+  if (lines.length === 0) return null;
+  let lo = 0;
+  let hi = lines.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (lines[mid].timestampMs <= positionMs) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo === 0 ? null : lo - 1;
+}
+
+function triggerLyricStepMotion(direction: "forward" | "backward"): void {
+  if (!stageSynced) return;
+  stageSynced.classList.remove("is-step-forward", "is-step-backward");
+  // Force reflow so rapid consecutive timestamp changes restart the animation cleanly.
+  void stageSynced.offsetWidth;
+  stageSynced.classList.add(direction === "backward" ? "is-step-backward" : "is-step-forward");
+}
+
+function syncDisplayedLyrics(track: TrackSnapshot | null): void {
+  if (!track) return;
+  const lyrics = currentLyrics;
+  if (!lyrics || lyrics.kind !== "synced" || lyrics.lines.length === 0) return;
+
+  const positionMs = computeLivePositionMs(track);
+  const idx = findActiveLineIndex(lyrics.lines, positionMs);
+  if (idx === lastActiveLineIdx) return;
+
+  const previousIdx = lastActiveLineIdx;
+  lastActiveLineIdx = idx;
+
+  const prev = idx !== null && idx > 0 ? lyrics.lines[idx - 1].text : "";
+  const active = idx !== null ? lyrics.lines[idx].text : "";
+  const next =
+    idx !== null
+      ? lyrics.lines[idx + 1]?.text ?? ""
+      : lyrics.lines[0]?.text ?? "";
+
+  if (stagePrevLine) stagePrevLine.textContent = prev;
+  if (stageActiveLine) {
+    stageActiveLine.textContent = active || (idx === null ? "♪" : "…");
+  }
+  if (stageNextLine) stageNextLine.textContent = next;
+
+  if (previousIdx !== "unset") {
+    const direction =
+      typeof previousIdx === "number" && typeof idx === "number" && idx < previousIdx
+        ? "backward"
+        : "forward";
+    triggerLyricStepMotion(direction);
+  }
+
+  pushLiveOverlayLyrics(active || (idx === null ? track.title : ""), next);
+}
+
+function renderLyricsResult(result: LyricsResult, track: TrackSnapshot): void {
+  currentLyrics = result;
+  lastActiveLineIdx = "unset";
+
+  if (stageSourceLabel) {
+    stageSourceLabel.textContent = `${result.matchedArtist} — ${result.matchedTitle}`.toUpperCase();
+  }
+  const cacheLabel = result.fromCache ? "Cached" : "Live";
+  const diffLabel =
+    result.durationDiffMs !== null ? ` · Δ${(result.durationDiffMs / 1000).toFixed(1)}s` : "";
+  if (lyricsCaptionText) {
+    lyricsCaptionText.textContent = `${result.source.displayName} · ${cacheLabel}${diffLabel} — ${result.source.licenseNote}`;
+  }
+
+  if (result.kind === "synced" && result.lines.length > 0) {
+    setLyricsBadge("SYNCED", "synced");
+    if (stageEmpty) stageEmpty.hidden = true;
+    if (stagePlain) stagePlain.hidden = true;
+    if (stageSynced) stageSynced.hidden = false;
+    if (stageGhostLines) stageGhostLines.hidden = true;
+    if (stageMetaLabel) stageMetaLabel.textContent = `${result.lines.length} LINES`;
+    syncDisplayedLyrics(track);
+    return;
+  }
+
+  if (result.kind === "plain" && result.plainLyrics) {
+    setLyricsBadge("PLAIN", "plain");
+    if (stageEmpty) stageEmpty.hidden = true;
+    if (stageSynced) stageSynced.hidden = true;
+    if (stagePlain) stagePlain.hidden = false;
+    if (stageGhostLines) stageGhostLines.hidden = true;
+    if (stagePlainText) stagePlainText.textContent = result.plainLyrics;
+    if (stageMetaLabel) stageMetaLabel.textContent = "UNSYNCED FALLBACK";
+    const plainLines = result.plainLyrics
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
+    pushLiveOverlayLyrics(plainLines[0] ?? "", plainLines[1] ?? "");
+    return;
+  }
+
+  setLyricsBadge("INSTRUMENTAL", "plain");
+  showLyricsEmpty("Instrumental track — no lyrics.", "INSTRUMENTAL");
+  pushLiveOverlayLyrics("Instrumental", "");
+}
+
+function formatLyricsError(error: unknown): { badge: string; message: string } {
+  const err = error as Partial<LyricsErrorPayload>;
+  if (err && typeof err.kind === "string" && typeof err.message === "string") {
+    switch (err.kind) {
+      case "notFound":
+        return { badge: "NOT FOUND", message: err.message };
+      case "noMatchingCandidate":
+        return { badge: "NO MATCH", message: err.message };
+      case "rateLimited":
+        return { badge: "RATE LIMIT", message: err.message };
+      default:
+        return { badge: "ERROR", message: err.message };
+    }
+  }
+  return { badge: "ERROR", message: String(error) };
+}
+
+function maybeFetchLyricsForTrack(track: TrackSnapshot | null, forceRefresh: boolean): void {
+  if (!track) {
+    if (currentTrackKey !== null || forceRefresh) {
+      lyricsRequestSeq += 1;
+      currentTrackKey = null;
+      currentLyrics = null;
+      lastActiveLineIdx = "unset";
+      setLyricsBadge("WAITING", "idle");
+      if (stageSourceLabel) stageSourceLabel.textContent = "FLOATING LYRICS";
+      if (lyricsCaptionText) {
+        lyricsCaptionText.textContent = "Lyrics provider: LRCLIB (lrclib.net)";
+      }
+      if (refreshLyricsButton) refreshLyricsButton.disabled = true;
+      showLyricsEmpty("Play a song to load synchronized lyrics here.");
+      if (overlaySyncLive?.checked) pushLiveOverlayLyrics("", "");
+    }
+    return;
+  }
+
+  if (refreshLyricsButton) refreshLyricsButton.disabled = !track.title.trim() || !track.artist.trim();
+
+  if (!track.title.trim() || !track.artist.trim()) {
+    lyricsRequestSeq += 1;
+    currentTrackKey = null;
+    currentLyrics = null;
+    lastActiveLineIdx = "unset";
+    setLyricsBadge("NO META", "idle");
+    showLyricsEmpty("Waiting for track title and artist metadata.", "MISSING METADATA");
+    if (overlaySyncLive?.checked) pushLiveOverlayLyrics("", "");
+    return;
+  }
+
+  const key = buildTrackKey(track);
+  if (!forceRefresh && key === currentTrackKey) return;
+
+  currentTrackKey = key;
+  currentLyrics = null;
+  lastActiveLineIdx = "unset";
+  const seq = ++lyricsRequestSeq;
+
+  setLyricsBadge("SEARCHING", "idle");
+  if (stageSourceLabel) {
+    stageSourceLabel.textContent = `${track.artist} — ${track.title}`.toUpperCase();
+  }
+  showLyricsEmpty("Searching LRCLIB for lyrics…", "LOADING");
+  if (overlaySyncLive?.checked) pushLiveOverlayLyrics("", "");
+
+  void invoke<LyricsResult>("fetch_lyrics", {
+    title: track.title,
+    artist: track.artist,
+    album: track.album.trim() || null,
+    durationMs: track.durationMs,
+    forceRefresh,
+  })
+    .then((result) => {
+      if (seq !== lyricsRequestSeq) return;
+      const latestTrack = latestMediaState?.track ?? track;
+      renderLyricsResult(result, latestTrack);
+    })
+    .catch((error: unknown) => {
+      if (seq !== lyricsRequestSeq) return;
+      const { badge, message } = formatLyricsError(error);
+      setLyricsBadge(badge, badge === "NOT FOUND" || badge === "NO MATCH" ? "idle" : "error");
+      showLyricsEmpty(message, badge);
+      if (lyricsCaptionText) {
+        lyricsCaptionText.textContent = "LRCLIB · No matching lyrics cached";
+      }
+      if (overlaySyncLive?.checked) pushLiveOverlayLyrics("", "");
+    });
+}
+
+refreshLyricsButton?.addEventListener("click", () => {
+  maybeFetchLyricsForTrack(latestMediaState?.track ?? null, true);
+});
+
+overlaySyncLive?.addEventListener("change", () => {
+  if (overlaySyncLive.checked) {
+    lastOverlayKey = "";
+    lastActiveLineIdx = "unset";
+    const track = latestMediaState?.track ?? null;
+    if (currentLyrics && track) {
+      renderLyricsResult(currentLyrics, track);
+    } else {
+      pushLiveOverlayLyrics("", "");
+    }
+  } else {
+    resetLiveOverlayToManual();
+  }
+});
 
 mediaSourceSelect?.addEventListener("change", async () => {
   const selected = mediaSourceSelect.value;
