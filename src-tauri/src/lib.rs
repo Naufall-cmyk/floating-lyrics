@@ -1,8 +1,11 @@
+mod media;
+
+use media::{MediaService, MediaStatePayload};
 use std::{
     fs,
     io::{Error as IoError, ErrorKind},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent};
 
@@ -236,6 +239,26 @@ fn hide_overlay(app: AppHandle) -> Result<(), String> {
         .map_err(|error| format!("Could not hide the overlay: {error}"))
 }
 
+#[tauri::command]
+fn get_media_state(media: tauri::State<'_, MediaService>) -> MediaStatePayload {
+    media.state()
+}
+
+#[tauri::command]
+fn select_media_source(
+    media: tauri::State<'_, MediaService>,
+    source_id: Option<String>,
+) -> Result<MediaStatePayload, String> {
+    media.select_source(source_id)
+}
+
+#[tauri::command]
+fn refresh_media_sources(
+    media: tauri::State<'_, MediaService>,
+) -> Result<MediaStatePayload, String> {
+    media.refresh()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -251,6 +274,15 @@ pub fn run() {
                 settings: Mutex::new(settings.clone()),
                 settings_path,
             });
+
+            let media_app_handle = app.handle().clone();
+            let media_service = MediaService::start(Arc::new(move |payload| {
+                if let Err(error) = media_app_handle.emit_to("main", "media-state-updated", &payload)
+                {
+                    eprintln!("Could not emit media state update: {error}");
+                }
+            }));
+            app.manage(media_service);
 
             let window = app
                 .get_webview_window("overlay")
@@ -276,7 +308,10 @@ pub fn run() {
             get_overlay_settings,
             update_overlay_settings,
             show_overlay,
-            hide_overlay
+            hide_overlay,
+            get_media_state,
+            select_media_source,
+            refresh_media_sources
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
