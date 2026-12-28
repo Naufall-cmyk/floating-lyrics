@@ -478,7 +478,7 @@
                     <div class="select-wrap">
                       <select id="overlay-mode">
                         <option value="standard">Standard</option>
-                        <option value="kinetic">Kinetic (foundation)</option>
+                        <option value="kinetic">Kinetic</option>
                       </select>
                       <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
                     </div>
@@ -490,6 +490,50 @@
                   <label class="field">
                     <span class="field-label">Manual Lyric Line 2</span>
                     <input id="overlay-line-2" type="text" maxlength="160" value="We find our way into the dawn" />
+                  </label>
+                </div>
+
+                <div class="fields-grid-2">
+                  <label class="field">
+                    <span class="field-label">Kinetic Preset</span>
+                    <div class="select-wrap">
+                      <select id="kinetic-preset">
+                        <option value="editorial">Editorial</option>
+                        <option value="minimal">Minimal</option>
+                        <option value="explosive">Explosive</option>
+                      </select>
+                      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    </div>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Animation Duration (ms)</span>
+                    <input id="kinetic-duration" type="number" min="120" max="720" step="20" value="240" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Easing</span>
+                    <div class="select-wrap">
+                      <select id="kinetic-easing">
+                        <option value="snappy">Snappy</option>
+                        <option value="smooth">Smooth</option>
+                        <option value="linear">Linear</option>
+                      </select>
+                      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    </div>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Motion Intensity (0–100)</span>
+                    <input id="kinetic-intensity" type="number" min="0" max="100" step="5" value="75" />
+                  </label>
+                </div>
+
+                <div class="toggles-row">
+                  <label class="toggle">
+                    <input id="kinetic-reduced-motion" type="checkbox" />
+                    <span>Reduced motion</span>
+                  </label>
+                  <label class="toggle">
+                    <input id="kinetic-accents" type="checkbox" checked />
+                    <span>Graphic accents</span>
                   </label>
                 </div>
 
@@ -526,6 +570,7 @@
                 <div class="actions-row">
                   <button id="show-overlay" class="btn btn-primary" type="button">Show / update overlay</button>
                   <button id="hide-overlay" class="btn" type="button">Hide overlay</button>
+                  <button id="preview-kinetic" class="btn" type="button">Preview Kinetic</button>
                   <span id="overlay-status" class="status-note" role="status" aria-live="polite">Overlay hidden</span>
                 </div>
               </div>

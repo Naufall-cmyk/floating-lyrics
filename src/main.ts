@@ -1,6 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import type { OverlayLyricLine, OverlayLyrics, OverlayMode } from "./overlay-types";
+import { emitTo, listen } from "@tauri-apps/api/event";
+import type {
+  KineticSettings,
+  OverlayLyricLine,
+  OverlayLyrics,
+  OverlayMode,
+} from "./overlay-types";
 
 // ============================================================================
 // Types (matching Rust backend payloads)
@@ -19,6 +24,7 @@ type MediaKind = "music" | "video" | "image" | "unknown";
 
 interface OverlaySettings {
   mode: OverlayMode;
+  kinetic: KineticSettings;
   primaryLine: string;
   secondaryLine: string;
   x: number;
@@ -357,6 +363,7 @@ const overlayStateBadge = document.querySelector<HTMLElement>("#overlay-state-ba
 const overlayStatusBadgeText = document.querySelector<HTMLElement>("#overlay-status-badge-text");
 const showOverlayButton = document.querySelector<HTMLButtonElement>("#show-overlay");
 const hideOverlayButton = document.querySelector<HTMLButtonElement>("#hide-overlay");
+const previewKineticButton = document.querySelector<HTMLButtonElement>("#preview-kinetic");
 const overlaySyncLive = document.querySelector<HTMLInputElement>("#overlay-sync-live");
 
 // Appearance & Provider Settings
@@ -872,10 +879,31 @@ function setOverlayStatus(message: string, isError = false): void {
 }
 
 function readOverlaySettings(): OverlaySettings {
+  const durationMs = Number(
+    document.querySelector<HTMLInputElement>("#kinetic-duration")?.value,
+  );
+  const intensity = Number(
+    document.querySelector<HTMLInputElement>("#kinetic-intensity")?.value,
+  );
+  const presetValue = document.querySelector<HTMLSelectElement>("#kinetic-preset")?.value;
+  const easingValue = document.querySelector<HTMLSelectElement>("#kinetic-easing")?.value;
   return {
     mode: document.querySelector<HTMLSelectElement>("#overlay-mode")?.value === "kinetic"
       ? "kinetic"
       : "standard",
+    kinetic: {
+      preset: presetValue === "minimal" || presetValue === "explosive"
+        ? presetValue
+        : "editorial",
+      durationMs: Number.isFinite(durationMs) ? durationMs : 240,
+      easing: easingValue === "smooth" || easingValue === "linear"
+        ? easingValue
+        : "snappy",
+      intensity: Number.isFinite(intensity) ? intensity : 75,
+      reducedMotion:
+        document.querySelector<HTMLInputElement>("#kinetic-reduced-motion")?.checked ?? false,
+      accents: document.querySelector<HTMLInputElement>("#kinetic-accents")?.checked ?? true,
+    },
     primaryLine: (document.querySelector<HTMLInputElement>("#overlay-line-1")?.value ?? "").trim(),
     secondaryLine: (document.querySelector<HTMLInputElement>("#overlay-line-2")?.value ?? "").trim(),
     x: Number(document.querySelector<HTMLInputElement>("#overlay-x")?.value),
@@ -896,8 +924,18 @@ function renderOverlaySettings(settings: OverlaySettings, includeLyrics = false)
   setVal("#overlay-y", settings.y);
   setVal("#overlay-width", settings.width);
   setVal("#overlay-height", settings.height);
+  setVal("#kinetic-duration", settings.kinetic.durationMs);
+  setVal("#kinetic-intensity", settings.kinetic.intensity);
   const mode = document.querySelector<HTMLSelectElement>("#overlay-mode");
   if (mode) mode.value = settings.mode;
+  const preset = document.querySelector<HTMLSelectElement>("#kinetic-preset");
+  if (preset) preset.value = settings.kinetic.preset;
+  const easing = document.querySelector<HTMLSelectElement>("#kinetic-easing");
+  if (easing) easing.value = settings.kinetic.easing;
+  const reducedMotion = document.querySelector<HTMLInputElement>("#kinetic-reduced-motion");
+  if (reducedMotion) reducedMotion.checked = settings.kinetic.reducedMotion;
+  const accents = document.querySelector<HTMLInputElement>("#kinetic-accents");
+  if (accents) accents.checked = settings.kinetic.accents;
 
   const clickThrough = document.querySelector<HTMLInputElement>("#overlay-click-through");
   if (clickThrough) clickThrough.checked = settings.clickThrough;
@@ -970,6 +1008,12 @@ function queueSettingsUpdate(): void {
   "#overlay-width",
   "#overlay-height",
   "#overlay-mode",
+  "#kinetic-preset",
+  "#kinetic-duration",
+  "#kinetic-easing",
+  "#kinetic-intensity",
+  "#kinetic-reduced-motion",
+  "#kinetic-accents",
   "#overlay-click-through",
   "#overlay-always-on-top",
 ].forEach((selector) => {
@@ -983,6 +1027,47 @@ showOverlayButton?.addEventListener("click", async () => {
     await applyOverlaySettings(true);
   } catch (error) {
     setOverlayStatus(`Could not show overlay: ${String(error)}`, true);
+  }
+});
+
+function makeKineticPreviewLyrics(): OverlayLyrics[] {
+  const samples = [
+    "WORDS IN MOTION",
+    "SHAPE THE MOMENT",
+    "MOVE THROUGH LIGHT",
+    "A THOUSAND SPARKS",
+    "",
+  ];
+  return samples.map((text, index) => {
+    const previousText = samples[index - 1] ?? "";
+    const nextText = samples[index + 1] ?? "";
+    const toLine = (lineText: string): OverlayLyricLine | null =>
+      lineText ? { text: lineText, timestampMs: null } : null;
+    return {
+      primaryLine: text,
+      secondaryLine: nextText,
+      previousLine: toLine(previousText),
+      currentLine: text ? { text, timestampMs: null } : { text: "", timestampMs: null },
+      nextLine: toLine(nextText),
+    };
+  });
+}
+
+previewKineticButton?.addEventListener("click", async () => {
+  previewKineticButton.disabled = true;
+  try {
+    await settingsReady;
+    await settingsUpdateQueue;
+    const settings = readOverlaySettings();
+    await invoke("show_overlay", { settings });
+    isOverlayVisible = true;
+    renderOverlaySettings(settings);
+    setOverlayStatus("Kinetic preview running · dummy lyrics only");
+    await emitTo("overlay", "kinetic-preview", makeKineticPreviewLyrics());
+  } catch (error) {
+    setOverlayStatus(`Could not preview Kinetic Mode: ${String(error)}`, true);
+  } finally {
+    previewKineticButton.disabled = false;
   }
 });
 

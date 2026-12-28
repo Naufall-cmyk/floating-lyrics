@@ -2,10 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createOverlayModeController } from "./overlay-mode-controller";
-import type { OverlayLyrics, OverlayMode } from "./overlay-types";
+import type { KineticSettings, OverlayLyrics, OverlayMode } from "./overlay-types";
 
 const overlayWindow = getCurrentWindow();
-const modeController = createOverlayModeController();
+const overlayRoot = document.querySelector<HTMLElement>(".lyrics");
+if (!overlayRoot) throw new Error("The overlay renderer root is unavailable.");
+const modeController = createOverlayModeController(overlayRoot);
 
 async function initializeOverlay(): Promise<void> {
   await listen<OverlayLyrics>("lyrics-update", (event) => {
@@ -14,10 +16,17 @@ async function initializeOverlay(): Promise<void> {
   await listen<OverlayMode>("overlay-mode-updated", (event) => {
     modeController.setMode(event.payload);
   });
+  await listen<KineticSettings>("overlay-kinetic-settings-updated", (event) => {
+    modeController.setKineticSettings(event.payload);
+  });
+  await listen<OverlayLyrics[]>("kinetic-preview", (event) => {
+    modeController.preview(event.payload);
+  });
   const [settings, lyrics] = await Promise.all([
-    invoke<{ mode: OverlayMode }>("get_overlay_settings"),
+    invoke<{ mode: OverlayMode; kinetic: KineticSettings }>("get_overlay_settings"),
     invoke<OverlayLyrics>("get_overlay_lyrics"),
   ]);
+  modeController.setKineticSettings(settings.kinetic);
   modeController.setMode(settings.mode);
   modeController.render(lyrics);
 }
@@ -30,6 +39,10 @@ document.addEventListener("pointerdown", (event) => {
       console.error("Could not report overlay drag failure.", emitError);
     });
   });
+});
+
+window.addEventListener("beforeunload", () => {
+  modeController.dispose();
 });
 
 void initializeOverlay().catch((error: unknown) => {
