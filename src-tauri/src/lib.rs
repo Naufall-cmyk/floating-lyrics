@@ -13,14 +13,37 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, Window
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct OverlayLyricLine {
+    text: String,
+    timestamp_ms: Option<u64>,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct OverlayLyrics {
     primary_line: String,
     secondary_line: String,
+    #[serde(default)]
+    previous_line: Option<OverlayLyricLine>,
+    #[serde(default)]
+    current_line: Option<OverlayLyricLine>,
+    #[serde(default)]
+    next_line: Option<OverlayLyricLine>,
+}
+
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum OverlayMode {
+    #[default]
+    Standard,
+    Kinetic,
 }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct OverlaySettings {
+    #[serde(default)]
+    mode: OverlayMode,
     primary_line: String,
     secondary_line: String,
     x: i32,
@@ -34,6 +57,7 @@ struct OverlaySettings {
 impl Default for OverlaySettings {
     fn default() -> Self {
         Self {
+            mode: OverlayMode::Standard,
             primary_line: "The quiet carries us through".into(),
             secondary_line: "We find our way into the dawn".into(),
             x: 100,
@@ -137,6 +161,16 @@ fn apply_overlay_settings(
     validate_settings(&settings)?;
     let window = overlay_window(app)?;
     apply_native_settings(&window, &settings)?;
+    let mut current = state
+        .settings
+        .lock()
+        .map_err(|_| "Could not update overlay settings.".to_string())?;
+    save_settings(&state.settings_path, &settings)?;
+    *current = settings.clone();
+    drop(current);
+    window
+        .emit("overlay-mode-updated", settings.mode)
+        .map_err(|error| format!("Could not update overlay mode: {error}"))?;
     let overlay_lyrics = state
         .live_lyrics
         .lock()
@@ -145,18 +179,13 @@ fn apply_overlay_settings(
         .unwrap_or_else(|| OverlayLyrics {
             primary_line: settings.primary_line.clone(),
             secondary_line: settings.secondary_line.clone(),
+            previous_line: None,
+            current_line: None,
+            next_line: None,
         });
     window
         .emit("lyrics-update", overlay_lyrics)
         .map_err(|error| format!("Could not update overlay text: {error}"))?;
-
-    let mut current = state
-        .settings
-        .lock()
-        .map_err(|_| "Could not update overlay settings.".to_string())?;
-    save_settings(&state.settings_path, &settings)?;
-    *current = settings.clone();
-    drop(current);
     emit_settings_to_dashboard(app, &settings)
 }
 
@@ -207,6 +236,9 @@ fn get_overlay_lyrics(state: tauri::State<'_, OverlayState>) -> Result<OverlayLy
         .map(|settings| OverlayLyrics {
             primary_line: settings.primary_line.clone(),
             secondary_line: settings.secondary_line.clone(),
+            previous_line: None,
+            current_line: None,
+            next_line: None,
         })
         .map_err(|_| "Could not read the overlay lyrics.".to_string())
 }
@@ -234,6 +266,9 @@ fn set_live_overlay_lyrics(
                 .map(|settings| OverlayLyrics {
                     primary_line: settings.primary_line.clone(),
                     secondary_line: settings.secondary_line.clone(),
+                    previous_line: None,
+                    current_line: None,
+                    next_line: None,
                 })
                 .map_err(|_| "Could not read the overlay lyrics.".to_string())?
         }
@@ -439,4 +474,34 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod overlay_compatibility_tests {
+    use super::{OverlayLyrics, OverlayMode, OverlaySettings};
+
+    #[test]
+    fn legacy_overlay_settings_and_lyrics_use_safe_defaults() {
+        let settings: OverlaySettings = serde_json::from_str(
+            r#"{
+                "primaryLine": "First line",
+                "secondaryLine": "Second line",
+                "x": 100,
+                "y": 100,
+                "width": 900,
+                "height": 150,
+                "clickThrough": true,
+                "alwaysOnTop": true
+            }"#,
+        )
+        .expect("legacy overlay settings should deserialize");
+        assert!(settings.mode == OverlayMode::Standard);
+
+        let lyrics: OverlayLyrics =
+            serde_json::from_str(r#"{"primaryLine":"First line","secondaryLine":"Second line"}"#)
+                .expect("legacy overlay lyrics should deserialize");
+        assert!(lyrics.previous_line.is_none());
+        assert!(lyrics.current_line.is_none());
+        assert!(lyrics.next_line.is_none());
+    }
 }

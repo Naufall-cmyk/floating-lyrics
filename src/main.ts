@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { OverlayLyricLine, OverlayLyrics, OverlayMode } from "./overlay-types";
 
 // ============================================================================
 // Types (matching Rust backend payloads)
@@ -17,6 +18,7 @@ type PlaybackStatus =
 type MediaKind = "music" | "video" | "image" | "unknown";
 
 interface OverlaySettings {
+  mode: OverlayMode;
   primaryLine: string;
   secondaryLine: string;
   x: number;
@@ -871,6 +873,9 @@ function setOverlayStatus(message: string, isError = false): void {
 
 function readOverlaySettings(): OverlaySettings {
   return {
+    mode: document.querySelector<HTMLSelectElement>("#overlay-mode")?.value === "kinetic"
+      ? "kinetic"
+      : "standard",
     primaryLine: (document.querySelector<HTMLInputElement>("#overlay-line-1")?.value ?? "").trim(),
     secondaryLine: (document.querySelector<HTMLInputElement>("#overlay-line-2")?.value ?? "").trim(),
     x: Number(document.querySelector<HTMLInputElement>("#overlay-x")?.value),
@@ -891,6 +896,8 @@ function renderOverlaySettings(settings: OverlaySettings, includeLyrics = false)
   setVal("#overlay-y", settings.y);
   setVal("#overlay-width", settings.width);
   setVal("#overlay-height", settings.height);
+  const mode = document.querySelector<HTMLSelectElement>("#overlay-mode");
+  if (mode) mode.value = settings.mode;
 
   const clickThrough = document.querySelector<HTMLInputElement>("#overlay-click-through");
   if (clickThrough) clickThrough.checked = settings.clickThrough;
@@ -962,6 +969,7 @@ function queueSettingsUpdate(): void {
   "#overlay-y",
   "#overlay-width",
   "#overlay-height",
+  "#overlay-mode",
   "#overlay-click-through",
   "#overlay-always-on-top",
 ].forEach((selector) => {
@@ -1580,13 +1588,24 @@ function showLyricsEmpty(message: string): void {
   if (fullStageEmptyText) fullStageEmptyText.textContent = message;
 }
 
-function pushLiveOverlayLyrics(primaryLine: string, secondaryLine: string): void {
+function pushLiveOverlayLyrics(
+  primaryLine: string,
+  secondaryLine: string,
+  lineContext?: Pick<OverlayLyrics, "previousLine" | "currentLine" | "nextLine">,
+): void {
   if (!overlaySyncLive?.checked) return;
-  const key = `${primaryLine}\0${secondaryLine}`;
+  const lyrics: OverlayLyrics = {
+    primaryLine,
+    secondaryLine,
+    previousLine: lineContext?.previousLine ?? null,
+    currentLine: lineContext?.currentLine ?? null,
+    nextLine: lineContext?.nextLine ?? null,
+  };
+  const key = JSON.stringify(lyrics);
   if (key === lastOverlayKey) return;
   lastOverlayKey = key;
-  void invoke("set_live_overlay_lyrics", {
-    lyrics: { primaryLine, secondaryLine },
+  void invoke<void>("set_live_overlay_lyrics", {
+    lyrics,
   }).catch(() => {
     // Ignore when running outside Tauri during browser layout testing.
   });
@@ -1656,6 +1675,9 @@ function syncDisplayedLyrics(track: TrackSnapshot | null): void {
 
   const prev = idx !== null && idx > 0 ? lyrics.lines[idx - 1].text : "";
   const active = idx !== null ? lyrics.lines[idx].text : "";
+  const previousLine = idx !== null && idx > 0 ? lyrics.lines[idx - 1] : null;
+  const currentLine = idx !== null ? lyrics.lines[idx] : null;
+  const nextLine = idx !== null ? lyrics.lines[idx + 1] ?? null : lyrics.lines[0] ?? null;
   const next =
     idx !== null ? lyrics.lines[idx + 1]?.text ?? "" : lyrics.lines[0]?.text ?? "";
 
@@ -1691,7 +1713,13 @@ function syncDisplayedLyrics(track: TrackSnapshot | null): void {
     triggerLyricStepMotion(direction);
   }
 
-  pushLiveOverlayLyrics(active || (idx === null ? track.title : ""), next);
+  const toOverlayLine = (line: LyricLine | null): OverlayLyricLine | null =>
+    line ? { text: line.text, timestampMs: line.timestampMs } : null;
+  pushLiveOverlayLyrics(active || (idx === null ? track.title : ""), next, {
+    previousLine: toOverlayLine(previousLine),
+    currentLine: toOverlayLine(currentLine),
+    nextLine: toOverlayLine(nextLine),
+  });
 }
 
 function renderLyricsResult(result: LyricsResult, track: TrackSnapshot): void {

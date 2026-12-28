@@ -1,50 +1,25 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { createOverlayModeController } from "./overlay-mode-controller";
+import type { OverlayLyrics, OverlayMode } from "./overlay-types";
 
-interface OverlayLyrics {
-  primaryLine: string;
-  secondaryLine: string;
-}
-
-const firstLine = document.querySelector<HTMLElement>("#line-1");
-const secondLine = document.querySelector<HTMLElement>("#line-2");
 const overlayWindow = getCurrentWindow();
-
-let hasRenderedInitial = false;
-
-function animateLine(element: HTMLElement | null): void {
-  if (!element) return;
-  element.classList.remove("is-entering");
-  // Force reflow so rapid timestamp updates cleanly restart motion.
-  void element.offsetWidth;
-  element.classList.add("is-entering");
-}
-
-function renderLyrics(lyrics: OverlayLyrics): void {
-  const primaryChanged = firstLine?.textContent !== lyrics.primaryLine;
-  const secondaryChanged = secondLine?.textContent !== lyrics.secondaryLine;
-
-  if (firstLine) firstLine.textContent = lyrics.primaryLine;
-  if (secondLine) secondLine.textContent = lyrics.secondaryLine;
-
-  if (hasRenderedInitial) {
-    if (primaryChanged && lyrics.primaryLine.trim().length > 0) {
-      animateLine(firstLine);
-    }
-    if (secondaryChanged && lyrics.secondaryLine.trim().length > 0) {
-      animateLine(secondLine);
-    }
-  } else {
-    hasRenderedInitial = true;
-  }
-}
+const modeController = createOverlayModeController();
 
 async function initializeOverlay(): Promise<void> {
   await listen<OverlayLyrics>("lyrics-update", (event) => {
-    renderLyrics(event.payload);
+    modeController.render(event.payload);
   });
-  renderLyrics(await invoke<OverlayLyrics>("get_overlay_lyrics"));
+  await listen<OverlayMode>("overlay-mode-updated", (event) => {
+    modeController.setMode(event.payload);
+  });
+  const [settings, lyrics] = await Promise.all([
+    invoke<{ mode: OverlayMode }>("get_overlay_settings"),
+    invoke<OverlayLyrics>("get_overlay_lyrics"),
+  ]);
+  modeController.setMode(settings.mode);
+  modeController.render(lyrics);
 }
 
 document.addEventListener("pointerdown", (event) => {
