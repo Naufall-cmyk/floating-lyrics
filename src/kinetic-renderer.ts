@@ -21,6 +21,14 @@ const EASINGS: Record<KineticSettings["easing"], string> = {
   linear: "linear",
 };
 
+function isComposition(value: string | undefined): value is Composition {
+  return value === "single" ||
+    value === "stacked" ||
+    value === "offset" ||
+    value === "wide" ||
+    value === "sparse";
+}
+
 function svgElement(name: string): SVGElement {
   return document.createElementNS("http://www.w3.org/2000/svg", name);
 }
@@ -61,6 +69,8 @@ export function createKineticRenderer(
 
   let settings = initialSettings;
   let sequence = 0;
+  let viewportScale = 1;
+  let effectiveDurationMs = initialSettings.durationMs;
   let currentComposition: HTMLElement | null = null;
   let lastLyrics: OverlayLyrics | null = null;
   const pendingExits = new Map<HTMLElement, number>();
@@ -68,14 +78,104 @@ export function createKineticRenderer(
 
   function applySettings(): void {
     layer.dataset.preset = settings.preset;
+    layer.dataset.motionStyle = settings.motionStyle;
+    layer.dataset.typography = settings.typography;
+    layer.dataset.outline = settings.outline;
     layer.classList.toggle("is-reduced-motion", settings.reducedMotion || reduceMotionQuery.matches);
-    layer.style.setProperty("--kinetic-duration", `${settings.durationMs}ms`);
+    layer.classList.toggle("is-static-motion", settings.amplitude === 0);
+    effectiveDurationMs = Math.round(settings.durationMs * 100 / settings.speed);
+    layer.style.setProperty("--kinetic-duration", `${effectiveDurationMs}ms`);
+    layer.style.setProperty(
+      "--kinetic-continuous-duration",
+      `${Math.round(2600 * 100 / settings.speed)}ms`,
+    );
     layer.style.setProperty("--kinetic-easing", EASINGS[settings.easing]);
     layer.style.setProperty("--kinetic-intensity", String(settings.intensity / 100));
-    layer.style.setProperty("--kinetic-distance", `${settings.intensity * 0.3}px`);
-    layer.style.setProperty("--kinetic-exit-distance", `${-settings.intensity * 0.105}px`);
+    layer.style.setProperty("--kinetic-distance", `${settings.intensity * 0.3 * viewportScale}px`);
+    layer.style.setProperty(
+      "--kinetic-exit-distance",
+      `${-settings.intensity * 0.105 * viewportScale}px`,
+    );
     layer.style.setProperty("--kinetic-start-scale", String(1 - settings.intensity * 0.0035));
-    layer.style.setProperty("--kinetic-blur", `${1 + settings.intensity * 0.07}px`);
+    layer.style.setProperty(
+      "--kinetic-blur",
+      `${(1 + settings.intensity * 0.07) * viewportScale}px`,
+    );
+    layer.style.setProperty("--kinetic-base-font", `${settings.fontSize * viewportScale}px`);
+    layer.style.setProperty("--kinetic-font-weight", String(settings.fontWeight));
+    layer.style.setProperty("--kinetic-padding", `${20 * viewportScale}px`);
+    layer.style.setProperty("--kinetic-gap", `${12 * viewportScale}px`);
+    layer.style.setProperty("--kinetic-row-gap", `${8 * viewportScale}px`);
+    layer.style.setProperty("--kinetic-accent-size", `${36 * viewportScale}px`);
+    layer.style.setProperty("--kinetic-outline-width", `${1.4 * viewportScale}px`);
+    layer.style.setProperty("--kinetic-explosive-outline-width", `${2 * viewportScale}px`);
+  }
+
+  function fitComposition(element: HTMLElement): void {
+    element.style.fontSize = "";
+    let fontSize = Number.parseFloat(window.getComputedStyle(element).fontSize);
+    if (!Number.isFinite(fontSize) || fontSize <= 0) return;
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const widthRatio = element.scrollWidth > element.clientWidth
+        ? element.clientWidth / element.scrollWidth
+        : 1;
+      const heightRatio = element.scrollHeight > element.clientHeight
+        ? element.clientHeight / element.scrollHeight
+        : 1;
+      const ratio = Math.min(widthRatio, heightRatio);
+      if (ratio >= 0.995) break;
+      fontSize = Math.max(8, fontSize * ratio * 0.98);
+      element.style.fontSize = `${fontSize}px`;
+    }
+  }
+
+  function updateResponsiveScale(width: number, height: number): void {
+    if (width <= 0 || height <= 0) return;
+    viewportScale = Math.min(width / 900, height / 150);
+    applySettings();
+    if (currentComposition) {
+      currentComposition
+        .querySelectorAll<HTMLElement>(".kinetic-word-slot")
+        .forEach((slot, index) => configureWordMotion(slot, index, sequence - 1));
+      fitComposition(currentComposition);
+    }
+    const accent = accentLayer.querySelector<HTMLElement>(".kinetic-accent-holder");
+    if (accent) configureAccentMotion(accent, Number(accent.dataset.sequence ?? 0));
+  }
+
+  function configureWordMotion(slot: HTMLElement, index: number, sequenceIndex: number): void {
+    const amplitude = settings.amplitude / 100;
+    const duration = 2600 * 100 / settings.speed;
+    const variant = index % 5;
+    const factor = [0.82, 0.94, 1, 1.12, 1.24][(index + sequenceIndex) % 5];
+    const shiftX = ((index + sequenceIndex) % 3 - 1) * 5 * viewportScale * amplitude;
+    const shiftY = ((index * 2 + sequenceIndex) % 3 - 1) * 4 * viewportScale * amplitude;
+    const motionX = (variant - 2) * 3.2 * viewportScale * amplitude;
+    const motionY = (index % 2 === 0 ? -1 : 1) * (4 + variant) * viewportScale * amplitude;
+    const rotation = ((variant % 3) - 1) * 2.4 * amplitude;
+    const motionScale = 1 + ((variant % 3) - 1) * 0.035 * amplitude;
+    slot.style.translate = `${shiftX}px ${shiftY}px`;
+    slot.style.setProperty("--motion-x", `${motionX}px`);
+    slot.style.setProperty("--motion-y", `${motionY}px`);
+    slot.style.setProperty("--motion-rotation", `${rotation}deg`);
+    slot.style.setProperty("--motion-scale", String(motionScale));
+    slot.style.setProperty("--motion-pulse-scale", String(1 + (0.035 + variant * 0.012) * amplitude));
+    slot.style.animationDuration = `${duration * factor}ms`;
+    slot.style.animationDelay = `${((index + sequenceIndex) % 5) * 0.16}s`;
+  }
+
+  function configureAccentMotion(holder: HTMLElement, index: number): void {
+    const amplitude = settings.amplitude / 100;
+    const variant = index % 4;
+    const x = (variant % 2 === 0 ? -1 : 1) * 5 * viewportScale * amplitude;
+    const y = (variant < 2 ? 1 : -1) * 6 * viewportScale * amplitude;
+    holder.style.setProperty("--accent-x", `${x}px`);
+    holder.style.setProperty("--accent-y", `${y}px`);
+    holder.style.setProperty("--accent-rotation", `${(variant - 1.5) * 5 * amplitude}deg`);
+    holder.style.setProperty("--motion-pulse-scale", String(1 + (0.035 + variant * 0.012) * amplitude));
+    holder.style.animationDuration = `${(2600 * 100 / settings.speed) * (0.9 + variant * 0.08)}ms`;
+    holder.style.animationDelay = `${variant * 0.2}s`;
   }
 
   function clearPendingExits(): void {
@@ -90,12 +190,17 @@ export function createKineticRenderer(
     accentLayer.replaceChildren();
     if (!settings.accents) return;
 
+    const holder = document.createElement("div");
+    holder.className = "kinetic-accent-holder";
+    holder.dataset.position = ["top-left", "top-right", "bottom-right", "bottom-left"][index % 4];
+    holder.dataset.sequence = String(index);
+    configureAccentMotion(holder, index);
+
     const svg = svgElement("svg");
     svg.setAttribute("viewBox", "0 0 100 100");
     svg.setAttribute("focusable", "false");
     svg.classList.add("kinetic-accent");
     svg.dataset.shape = ["burst", "asterisk", "lines", "circle"][index % 4];
-    svg.dataset.position = ["top-left", "top-right", "bottom-right", "bottom-left"][index % 4];
     svg.dataset.composition = composition;
 
     switch (svg.dataset.shape) {
@@ -131,7 +236,8 @@ export function createKineticRenderer(
         svg.append(ring, dot);
       }
     }
-    accentLayer.appendChild(svg);
+    holder.appendChild(svg);
+    accentLayer.appendChild(holder);
   }
 
   function splitRows(words: string[]): string[][] {
@@ -150,18 +256,19 @@ export function createKineticRenderer(
     slot.className = "kinetic-word-slot";
     const scale = index === 0 || index === count - 1 ? 0.78 : 1;
     slot.style.fontSize = `${scale}em`;
-    slot.style.setProperty("--word-shift-x", `${((index + sequence) % 3 - 1) * 5}px`);
-    slot.style.setProperty("--word-shift-y", `${((index * 2 + sequence) % 3 - 1) * 4}px`);
+    configureWordMotion(slot, index, sequence - 1);
 
     const text = document.createElement("span");
     text.className = "kinetic-word";
-    text.classList.add(index % 3 === 1 ? "is-outline" : "is-solid");
+    const outline = settings.outline === "outline" ||
+      (settings.outline === "mixed" && index % 3 === 1);
+    text.classList.add(outline ? "is-outline" : "is-solid");
     if (index === count - 1 && count > 2) text.classList.add("is-emphasis");
     text.style.setProperty("--kinetic-motion", `kinetic-${entrance}-in`);
     const slideDirection = (index + sequence) % 2 === 0 ? -1 : 1;
     text.style.setProperty(
       "--kinetic-slide-from",
-      `${slideDirection * settings.intensity * 0.3}px`,
+      `${slideDirection * settings.intensity * 0.3 * viewportScale}px`,
     );
     text.style.animationDelay = `${Math.round(index * 48 * (settings.intensity / 100))}ms`;
     text.textContent = word;
@@ -230,12 +337,16 @@ export function createKineticRenderer(
     lastLyrics = lyrics;
     clearPendingExits();
     const currentText = currentLyricText(lyrics);
-    const composition = forced ?? COMPOSITIONS[sequence % COMPOSITIONS.length];
+    const composition = forced ??
+      (settings.layout === "auto"
+        ? COMPOSITIONS[sequence % COMPOSITIONS.length]
+        : settings.layout);
     const entranceIndex = sequence;
     sequence += 1;
     appendAccent(entranceIndex, composition);
     const next = createComposition(lyrics, composition, entranceIndex);
     compositionLayer.appendChild(next);
+    fitComposition(next);
 
     if (currentComposition) {
       const exiting = currentComposition;
@@ -254,7 +365,7 @@ export function createKineticRenderer(
         exiting,
         window.setTimeout(
           cleanup,
-          settings.reducedMotion || reduceMotionQuery.matches ? 0 : settings.durationMs + 120,
+          settings.reducedMotion || reduceMotionQuery.matches ? 0 : effectiveDurationMs + 120,
         ),
       );
     }
@@ -263,6 +374,13 @@ export function createKineticRenderer(
   }
 
   applySettings();
+  const resizeObserver = new ResizeObserver(() => {
+    const bounds = root.getBoundingClientRect();
+    updateResponsiveScale(bounds.width, bounds.height);
+  });
+  resizeObserver.observe(root);
+  const initialBounds = root.getBoundingClientRect();
+  updateResponsiveScale(initialBounds.width, initialBounds.height);
 
   return {
     render(lyrics: OverlayLyrics): void {
@@ -276,11 +394,14 @@ export function createKineticRenderer(
       applySettings();
       if (lastLyrics) {
         const layout = currentComposition?.dataset.layout;
-        const composition = COMPOSITIONS.find((item) => item === layout) ?? "sparse";
-        appendAccent(sequence, composition);
+        const composition = settings.layout === "auto"
+          ? isComposition(layout) ? layout : undefined
+          : settings.layout;
+        renderComposition(lastLyrics, composition);
       }
     },
     dispose(): void {
+      resizeObserver.disconnect();
       clearPendingExits();
       currentComposition = null;
       lastLyrics = null;

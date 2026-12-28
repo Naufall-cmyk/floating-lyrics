@@ -6,6 +6,7 @@ import type {
   OverlayLyrics,
   OverlayMode,
 } from "./overlay-types";
+import { DEFAULT_KINETIC_SETTINGS } from "./overlay-types";
 
 // ============================================================================
 // Types (matching Rust backend payloads)
@@ -364,6 +365,7 @@ const overlayStatusBadgeText = document.querySelector<HTMLElement>("#overlay-sta
 const showOverlayButton = document.querySelector<HTMLButtonElement>("#show-overlay");
 const hideOverlayButton = document.querySelector<HTMLButtonElement>("#hide-overlay");
 const previewKineticButton = document.querySelector<HTMLButtonElement>("#preview-kinetic");
+const resetKineticButton = document.querySelector<HTMLButtonElement>("#reset-kinetic");
 const overlaySyncLive = document.querySelector<HTMLInputElement>("#overlay-sync-live");
 
 // Appearance & Provider Settings
@@ -885,8 +887,24 @@ function readOverlaySettings(): OverlaySettings {
   const intensity = Number(
     document.querySelector<HTMLInputElement>("#kinetic-intensity")?.value,
   );
+  const speed = Number(document.querySelector<HTMLInputElement>("#kinetic-speed")?.value);
+  const amplitude = Number(
+    document.querySelector<HTMLInputElement>("#kinetic-amplitude")?.value,
+  );
+  const fontSize = Number(
+    document.querySelector<HTMLInputElement>("#kinetic-font-size")?.value,
+  );
+  const fontWeight = Number(
+    document.querySelector<HTMLInputElement>("#kinetic-font-weight")?.value,
+  );
   const presetValue = document.querySelector<HTMLSelectElement>("#kinetic-preset")?.value;
   const easingValue = document.querySelector<HTMLSelectElement>("#kinetic-easing")?.value;
+  const motionStyleValue =
+    document.querySelector<HTMLSelectElement>("#kinetic-motion-style")?.value;
+  const typographyValue =
+    document.querySelector<HTMLSelectElement>("#kinetic-typography")?.value;
+  const outlineValue = document.querySelector<HTMLSelectElement>("#kinetic-outline")?.value;
+  const layoutValue = document.querySelector<HTMLSelectElement>("#kinetic-layout")?.value;
   return {
     mode: document.querySelector<HTMLSelectElement>("#overlay-mode")?.value === "kinetic"
       ? "kinetic"
@@ -899,7 +917,24 @@ function readOverlaySettings(): OverlaySettings {
       easing: easingValue === "smooth" || easingValue === "linear"
         ? easingValue
         : "snappy",
+      motionStyle:
+        motionStyleValue === "float" || motionStyleValue === "drift" || motionStyleValue === "pulse"
+          ? motionStyleValue
+          : "editorial",
+      speed: Number.isFinite(speed) ? speed : 100,
       intensity: Number.isFinite(intensity) ? intensity : 75,
+      amplitude: Number.isFinite(amplitude) ? amplitude : 45,
+      typography: typographyValue === "neutral" ? typographyValue : "condensed",
+      fontSize: Number.isFinite(fontSize) ? fontSize : 42,
+      fontWeight: Number.isFinite(fontWeight) ? fontWeight : 850,
+      outline: outlineValue === "solid" || outlineValue === "outline" ? outlineValue : "mixed",
+      layout:
+        layoutValue === "single" ||
+        layoutValue === "stacked" ||
+        layoutValue === "offset" ||
+        layoutValue === "wide"
+          ? layoutValue
+          : "auto",
       reducedMotion:
         document.querySelector<HTMLInputElement>("#kinetic-reduced-motion")?.checked ?? false,
       accents: document.querySelector<HTMLInputElement>("#kinetic-accents")?.checked ?? true,
@@ -926,12 +961,24 @@ function renderOverlaySettings(settings: OverlaySettings, includeLyrics = false)
   setVal("#overlay-height", settings.height);
   setVal("#kinetic-duration", settings.kinetic.durationMs);
   setVal("#kinetic-intensity", settings.kinetic.intensity);
+  setVal("#kinetic-speed", settings.kinetic.speed);
+  setVal("#kinetic-amplitude", settings.kinetic.amplitude);
+  setVal("#kinetic-font-size", settings.kinetic.fontSize);
+  setVal("#kinetic-font-weight", settings.kinetic.fontWeight);
   const mode = document.querySelector<HTMLSelectElement>("#overlay-mode");
   if (mode) mode.value = settings.mode;
   const preset = document.querySelector<HTMLSelectElement>("#kinetic-preset");
   if (preset) preset.value = settings.kinetic.preset;
   const easing = document.querySelector<HTMLSelectElement>("#kinetic-easing");
   if (easing) easing.value = settings.kinetic.easing;
+  const motionStyle = document.querySelector<HTMLSelectElement>("#kinetic-motion-style");
+  if (motionStyle) motionStyle.value = settings.kinetic.motionStyle;
+  const typography = document.querySelector<HTMLSelectElement>("#kinetic-typography");
+  if (typography) typography.value = settings.kinetic.typography;
+  const outline = document.querySelector<HTMLSelectElement>("#kinetic-outline");
+  if (outline) outline.value = settings.kinetic.outline;
+  const layout = document.querySelector<HTMLSelectElement>("#kinetic-layout");
+  if (layout) layout.value = settings.kinetic.layout;
   const reducedMotion = document.querySelector<HTMLInputElement>("#kinetic-reduced-motion");
   if (reducedMotion) reducedMotion.checked = settings.kinetic.reducedMotion;
   const accents = document.querySelector<HTMLInputElement>("#kinetic-accents");
@@ -1012,12 +1059,49 @@ function queueSettingsUpdate(): void {
   "#kinetic-duration",
   "#kinetic-easing",
   "#kinetic-intensity",
+  "#kinetic-motion-style",
+  "#kinetic-speed",
+  "#kinetic-amplitude",
+  "#kinetic-typography",
+  "#kinetic-font-size",
+  "#kinetic-font-weight",
+  "#kinetic-outline",
+  "#kinetic-layout",
   "#kinetic-reduced-motion",
   "#kinetic-accents",
   "#overlay-click-through",
   "#overlay-always-on-top",
 ].forEach((selector) => {
   document.querySelector<HTMLInputElement>(selector)?.addEventListener("change", queueSettingsUpdate);
+});
+
+resetKineticButton?.addEventListener("click", async () => {
+  const defaults = DEFAULT_KINETIC_SETTINGS;
+  const values: Array<[string, string | number]> = [
+    ["#kinetic-preset", defaults.preset],
+    ["#kinetic-duration", defaults.durationMs],
+    ["#kinetic-easing", defaults.easing],
+    ["#kinetic-motion-style", defaults.motionStyle],
+    ["#kinetic-speed", defaults.speed],
+    ["#kinetic-intensity", defaults.intensity],
+    ["#kinetic-amplitude", defaults.amplitude],
+    ["#kinetic-typography", defaults.typography],
+    ["#kinetic-font-size", defaults.fontSize],
+    ["#kinetic-font-weight", defaults.fontWeight],
+    ["#kinetic-outline", defaults.outline],
+    ["#kinetic-layout", defaults.layout],
+  ];
+  for (const [selector, value] of values) {
+    const input = document.querySelector<HTMLInputElement>(selector);
+    if (input) input.value = String(value);
+  }
+  const reducedMotion = document.querySelector<HTMLInputElement>("#kinetic-reduced-motion");
+  if (reducedMotion) reducedMotion.checked = defaults.reducedMotion;
+  const accents = document.querySelector<HTMLInputElement>("#kinetic-accents");
+  if (accents) accents.checked = defaults.accents;
+  await settingsReady;
+  await settingsUpdateQueue;
+  await applyOverlaySettings(false);
 });
 
 showOverlayButton?.addEventListener("click", async () => {

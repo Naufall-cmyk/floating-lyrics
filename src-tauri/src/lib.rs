@@ -57,13 +57,59 @@ enum KineticEasing {
     Linear,
 }
 
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum KineticMotionStyle {
+    #[default]
+    Editorial,
+    Float,
+    Drift,
+    Pulse,
+}
+
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum KineticTypography {
+    #[default]
+    Condensed,
+    Neutral,
+}
+
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum KineticOutline {
+    #[default]
+    Mixed,
+    Solid,
+    Outline,
+}
+
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum KineticLayout {
+    #[default]
+    Auto,
+    Single,
+    Stacked,
+    Offset,
+    Wide,
+}
+
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct KineticSettings {
     preset: KineticPreset,
     duration_ms: u32,
     easing: KineticEasing,
+    motion_style: KineticMotionStyle,
+    speed: u16,
     intensity: u8,
+    amplitude: u8,
+    typography: KineticTypography,
+    font_size: u16,
+    font_weight: u16,
+    outline: KineticOutline,
+    layout: KineticLayout,
     reduced_motion: bool,
     accents: bool,
 }
@@ -74,7 +120,15 @@ impl Default for KineticSettings {
             preset: KineticPreset::Editorial,
             duration_ms: 240,
             easing: KineticEasing::Snappy,
+            motion_style: KineticMotionStyle::Editorial,
+            speed: 100,
             intensity: 75,
+            amplitude: 45,
+            typography: KineticTypography::Condensed,
+            font_size: 42,
+            font_weight: 850,
+            outline: KineticOutline::Mixed,
+            layout: KineticLayout::Auto,
             reduced_motion: false,
             accents: true,
         }
@@ -133,8 +187,14 @@ fn validate_settings(settings: &OverlaySettings) -> Result<(), String> {
     if !(200..=4096).contains(&settings.width) || !(80..=2048).contains(&settings.height) {
         return Err("Overlay size must be between 200×80 and 4096×2048 pixels.".into());
     }
-    if !(120..=720).contains(&settings.kinetic.duration_ms) || settings.kinetic.intensity > 100 {
-        return Err("Kinetic duration must be 120–720 ms and intensity must be 0–100.".into());
+    if !(120..=720).contains(&settings.kinetic.duration_ms)
+        || !(50..=200).contains(&settings.kinetic.speed)
+        || settings.kinetic.intensity > 100
+        || settings.kinetic.amplitude > 100
+        || !(16..=160).contains(&settings.kinetic.font_size)
+        || !(500..=900).contains(&settings.kinetic.font_weight)
+    {
+        return Err("Kinetic values are outside their supported ranges.".into());
     }
     Ok(())
 }
@@ -530,7 +590,8 @@ pub fn run() {
 #[cfg(test)]
 mod overlay_compatibility_tests {
     use super::{
-        KineticEasing, KineticPreset, OverlayLyrics, OverlayMode, OverlaySettings,
+        KineticEasing, KineticMotionStyle, KineticOutline, KineticPreset, KineticSettings,
+        KineticTypography, OverlayLyrics, OverlayMode, OverlaySettings,
     };
 
     #[test]
@@ -552,7 +613,15 @@ mod overlay_compatibility_tests {
         assert!(settings.kinetic.preset == KineticPreset::Editorial);
         assert_eq!(settings.kinetic.duration_ms, 240);
         assert!(settings.kinetic.easing == KineticEasing::Snappy);
+        assert!(settings.kinetic.motion_style == KineticMotionStyle::Editorial);
+        assert_eq!(settings.kinetic.speed, 100);
         assert_eq!(settings.kinetic.intensity, 75);
+        assert_eq!(settings.kinetic.amplitude, 45);
+        assert!(settings.kinetic.typography == KineticTypography::Condensed);
+        assert_eq!(settings.kinetic.font_size, 42);
+        assert_eq!(settings.kinetic.font_weight, 850);
+        assert!(settings.kinetic.outline == KineticOutline::Mixed);
+        assert!(settings.kinetic.layout == super::KineticLayout::Auto);
         assert!(!settings.kinetic.reduced_motion);
         assert!(settings.kinetic.accents);
 
@@ -562,5 +631,34 @@ mod overlay_compatibility_tests {
         assert!(lyrics.previous_line.is_none());
         assert!(lyrics.current_line.is_none());
         assert!(lyrics.next_line.is_none());
+    }
+
+    #[test]
+    fn existing_kinetic_settings_use_defaults_for_new_options() {
+        let settings: KineticSettings = serde_json::from_str(
+            r#"{
+                "preset": "minimal",
+                "durationMs": 360,
+                "easing": "smooth",
+                "reducedMotion": true,
+                "accents": false
+            }"#,
+        )
+        .expect("existing Kinetic settings should deserialize");
+
+        assert!(settings.preset == KineticPreset::Minimal);
+        assert_eq!(settings.duration_ms, 360);
+        assert!(settings.easing == KineticEasing::Smooth);
+        assert!(settings.reduced_motion);
+        assert!(!settings.accents);
+        assert!(settings.motion_style == KineticMotionStyle::Editorial);
+        assert_eq!(settings.speed, 100);
+        assert_eq!(settings.intensity, 75);
+        assert_eq!(settings.amplitude, 45);
+        assert!(settings.typography == KineticTypography::Condensed);
+        assert_eq!(settings.font_size, 42);
+        assert_eq!(settings.font_weight, 850);
+        assert!(settings.outline == KineticOutline::Mixed);
+        assert!(settings.layout == super::KineticLayout::Auto);
     }
 }

@@ -35,11 +35,30 @@ The project aims to provide a simple and visually appealing way to display lyric
 
 ## Features
 
-- **Floating Lyrics Overlay** — Display lyrics in a separate transparent window.
-- **Windows Media Integration** — Detect media playback through Windows GSMTC.
-- **Desktop Interface** — Manage the application through a dedicated dashboard.
-- **Lightweight Architecture** — Powered by Rust and Tauri.
-- **OBS Compatibility** — Designed to support desktop capture workflows.
+### Standard Mode
+- Spotify-style two-line lyrics display.
+- Synchronized lyrics playback.
+- Transparent floating overlay.
+- Always-on-top overlay.
+
+### Kinetic Mode
+- Expressive kinetic typography.
+- Continuous motion animations.
+- Dynamic text composition.
+- Animated graphic accents.
+- Customizable motion settings.
+- Responsive overlay scaling.
+
+### Media Integration
+- Automatic media detection through Windows GSMTC.
+- Lyrics retrieval through LRCLIB.
+- Synchronized lyric playback.
+
+### Customization
+- Typography and visual settings.
+- Motion speed and intensity.
+- Overlay size and positioning.
+- Transparent background for OBS Window Capture.
 
 > Note: Feature availability may vary depending on the current development version.
 

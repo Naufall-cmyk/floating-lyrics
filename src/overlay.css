@@ -106,12 +106,21 @@ body {
   pointer-events: none;
   background: transparent;
   --kinetic-duration: 240ms;
+  --kinetic-continuous-duration: 2600ms;
   --kinetic-easing: cubic-bezier(0.22, 1, 0.36, 1);
   --kinetic-intensity: 0.75;
   --kinetic-distance: 22.5px;
   --kinetic-exit-distance: -7.9px;
   --kinetic-start-scale: 0.74;
   --kinetic-blur: 6px;
+  --kinetic-base-font: 42px;
+  --kinetic-font-weight: 850;
+  --kinetic-padding: 20px;
+  --kinetic-gap: 12px;
+  --kinetic-row-gap: 8px;
+  --kinetic-accent-size: 36px;
+  --kinetic-outline-width: 1.4px;
+  --kinetic-explosive-outline-width: 2px;
 }
 
 .lyrics.is-kinetic .kinetic-layer {
@@ -142,13 +151,13 @@ body {
   align-content: center;
   align-items: center;
   justify-content: center;
-  gap: clamp(2px, 1.4vw, 18px);
+  gap: var(--kinetic-gap);
   max-width: 100%;
   max-height: 100%;
-  padding: clamp(6px, 3vw, 34px);
+  padding: var(--kinetic-padding);
   overflow: hidden;
   text-align: center;
-  font-size: clamp(20px, min(9vw, 28vh), 108px);
+  font-size: var(--kinetic-base-font);
   line-height: 0.9;
   will-change: opacity, transform;
 }
@@ -180,7 +189,7 @@ body {
 .kinetic-composition.layout-stacked {
   flex-direction: column;
   flex-wrap: nowrap;
-  gap: clamp(2px, 1vh, 12px);
+  gap: var(--kinetic-row-gap);
 }
 
 .kinetic-composition.layout-offset {
@@ -206,7 +215,14 @@ body {
   display: inline-block;
   flex: 0 1 auto;
   max-width: 100%;
-  transform: translate3d(var(--word-shift-x, 0), var(--word-shift-y, 0), 0);
+  translate: 0 0;
+  animation-name: kinetic-editorial-motion;
+  animation-duration: var(--kinetic-continuous-duration);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-delay: var(--motion-delay, 0ms);
+  will-change: transform;
 }
 
 .kinetic-word-slot.is-hero .kinetic-word {
@@ -218,7 +234,7 @@ body {
   max-width: 100%;
   color: #fff;
   font-family: "Arial Narrow", "Aptos Narrow", Impact, sans-serif;
-  font-weight: 900;
+  font-weight: var(--kinetic-font-weight);
   letter-spacing: -0.035em;
   overflow-wrap: anywhere;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
@@ -231,13 +247,13 @@ body {
 
 .kinetic-word.is-outline {
   color: transparent;
-  -webkit-text-stroke: 1.4px #fff;
+  -webkit-text-stroke: var(--kinetic-outline-width) #fff;
   text-shadow: none;
 }
 
 .kinetic-word.is-emphasis {
   color: #ededed;
-  -webkit-text-stroke-width: 1.8px;
+  -webkit-text-stroke-width: var(--kinetic-outline-width);
 }
 
 .kinetic-supporting-line {
@@ -252,31 +268,38 @@ body {
   text-transform: none;
 }
 
-.kinetic-layer[data-preset="editorial"] .kinetic-word {
+.kinetic-layer[data-preset="editorial"][data-typography="condensed"] .kinetic-word {
   text-transform: uppercase;
 }
 
 .kinetic-layer[data-preset="minimal"] .kinetic-word {
-  font-family: "Segoe UI", Arial, sans-serif;
-  font-weight: 750;
-  letter-spacing: -0.045em;
-  text-transform: none;
+  letter-spacing: -0.02em;
 }
 
-.kinetic-layer[data-preset="minimal"] .kinetic-word.is-outline {
-  color: #ededed;
-  -webkit-text-stroke: 0;
-}
-
-.kinetic-layer[data-preset="explosive"] .kinetic-word {
+.kinetic-layer[data-preset="explosive"][data-typography="condensed"] .kinetic-word {
   font-family: Impact, "Arial Narrow", "Aptos Narrow", sans-serif;
   font-size: 1.08em;
   letter-spacing: -0.055em;
   text-transform: uppercase;
 }
 
+.kinetic-layer[data-typography="condensed"] .kinetic-word {
+  font-family: "Arial Narrow", "Aptos Narrow", Impact, sans-serif;
+}
+
+.kinetic-layer[data-typography="neutral"] .kinetic-word {
+  font-family: "Segoe UI", Arial, sans-serif;
+  letter-spacing: -0.045em;
+  text-transform: none;
+}
+
+.kinetic-layer[data-preset="minimal"][data-outline="mixed"] .kinetic-word.is-outline {
+  color: #ededed;
+  -webkit-text-stroke: 0;
+}
+
 .kinetic-layer[data-preset="explosive"] .kinetic-word.is-outline {
-  -webkit-text-stroke-width: 2px;
+  -webkit-text-stroke-width: var(--kinetic-explosive-outline-width);
 }
 
 @supports not (-webkit-text-stroke: 1px #fff) {
@@ -290,10 +313,23 @@ body {
   }
 }
 
-.kinetic-accent {
+.kinetic-accent-holder {
   position: absolute;
-  width: clamp(22px, 5vw, 54px);
-  height: clamp(22px, 5vw, 54px);
+  width: var(--kinetic-accent-size);
+  height: var(--kinetic-accent-size);
+  animation-name: kinetic-accent-editorial;
+  animation-duration: var(--kinetic-continuous-duration);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-delay: var(--accent-delay, 0ms);
+  will-change: transform;
+}
+
+.kinetic-accent {
+  display: block;
+  width: 100%;
+  height: 100%;
   overflow: visible;
   opacity: 0.62;
   fill: none;
@@ -304,22 +340,22 @@ body {
   animation: kinetic-accent-in var(--kinetic-duration) var(--kinetic-easing) both;
 }
 
-.kinetic-accent[data-position="top-left"] {
+.kinetic-accent-holder[data-position="top-left"] {
   top: 8%;
   left: 7%;
 }
 
-.kinetic-accent[data-position="top-right"] {
+.kinetic-accent-holder[data-position="top-right"] {
   top: 9%;
   right: 7%;
 }
 
-.kinetic-accent[data-position="bottom-right"] {
+.kinetic-accent-holder[data-position="bottom-right"] {
   right: 8%;
   bottom: 8%;
 }
 
-.kinetic-accent[data-position="bottom-left"] {
+.kinetic-accent-holder[data-position="bottom-left"] {
   bottom: 8%;
   left: 8%;
 }
@@ -339,10 +375,40 @@ body {
 
 .kinetic-layer.is-reduced-motion .kinetic-composition,
 .kinetic-layer.is-reduced-motion .kinetic-word,
+.kinetic-layer.is-reduced-motion .kinetic-word-slot,
+.kinetic-layer.is-reduced-motion .kinetic-accent-holder,
 .kinetic-layer.is-reduced-motion .kinetic-accent {
-  animation-duration: 1ms !important;
-  animation-delay: 0ms !important;
+  animation: none !important;
   filter: none !important;
+}
+
+.kinetic-layer.is-static-motion .kinetic-word-slot,
+.kinetic-layer.is-static-motion .kinetic-accent-holder {
+  animation: none !important;
+}
+
+.kinetic-layer[data-motion-style="float"] .kinetic-word-slot {
+  animation-name: kinetic-float-motion;
+}
+
+.kinetic-layer[data-motion-style="drift"] .kinetic-word-slot {
+  animation-name: kinetic-drift-motion;
+}
+
+.kinetic-layer[data-motion-style="pulse"] .kinetic-word-slot {
+  animation-name: kinetic-pulse-motion;
+}
+
+.kinetic-layer[data-motion-style="float"] .kinetic-accent-holder {
+  animation-name: kinetic-accent-float;
+}
+
+.kinetic-layer[data-motion-style="drift"] .kinetic-accent-holder {
+  animation-name: kinetic-accent-drift;
+}
+
+.kinetic-layer[data-motion-style="pulse"] .kinetic-accent-holder {
+  animation-name: kinetic-accent-pulse;
 }
 
 @keyframes kinetic-fade-in {
@@ -420,12 +486,68 @@ body {
   }
 }
 
+@keyframes kinetic-editorial-motion {
+  to {
+    transform:
+      translate3d(var(--motion-x), var(--motion-y), 0)
+      rotate(var(--motion-rotation))
+      scale(var(--motion-scale));
+  }
+}
+
+@keyframes kinetic-float-motion {
+  to {
+    transform: translate3d(0, var(--motion-y), 0) scale(var(--motion-scale));
+  }
+}
+
+@keyframes kinetic-drift-motion {
+  to {
+    transform:
+      translate3d(var(--motion-x), var(--motion-y), 0)
+      rotate(var(--motion-rotation));
+  }
+}
+
+@keyframes kinetic-pulse-motion {
+  to {
+    transform: scale(var(--motion-pulse-scale));
+  }
+}
+
+@keyframes kinetic-accent-editorial {
+  to {
+    transform:
+      translate3d(var(--accent-x), var(--accent-y), 0)
+      rotate(var(--accent-rotation));
+  }
+}
+
+@keyframes kinetic-accent-float {
+  to {
+    transform: translate3d(0, var(--accent-y), 0) rotate(var(--accent-rotation));
+  }
+}
+
+@keyframes kinetic-accent-drift {
+  to {
+    transform: translate3d(var(--accent-x), var(--accent-y), 0) rotate(var(--accent-rotation));
+  }
+}
+
+@keyframes kinetic-accent-pulse {
+  to {
+    transform: scale(var(--motion-pulse-scale));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .kinetic-composition,
   .kinetic-word,
+  .kinetic-word-slot,
+  .kinetic-accent-holder,
   .kinetic-accent {
-    animation-duration: 1ms !important;
-    animation-delay: 0ms !important;
+    animation: none !important;
     filter: none !important;
   }
 }

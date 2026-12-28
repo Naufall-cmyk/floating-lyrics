@@ -526,6 +526,71 @@
                   </label>
                 </div>
 
+                <div class="fields-grid-4">
+                  <label class="field">
+                    <span class="field-label">Motion Style</span>
+                    <div class="select-wrap">
+                      <select id="kinetic-motion-style">
+                        <option value="editorial">Editorial</option>
+                        <option value="float">Float</option>
+                        <option value="drift">Drift</option>
+                        <option value="pulse">Pulse</option>
+                      </select>
+                      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    </div>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Speed (%)</span>
+                    <input id="kinetic-speed" type="number" min="50" max="200" step="10" value="100" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Amplitude (0–100)</span>
+                    <input id="kinetic-amplitude" type="number" min="0" max="100" step="5" value="45" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Typography</span>
+                    <div class="select-wrap">
+                      <select id="kinetic-typography">
+                        <option value="condensed">Condensed</option>
+                        <option value="neutral">Neutral</option>
+                      </select>
+                      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    </div>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Font Size (px)</span>
+                    <input id="kinetic-font-size" type="number" min="16" max="160" step="2" value="42" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Font Weight</span>
+                    <input id="kinetic-font-weight" type="number" min="500" max="900" step="50" value="850" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Outline Treatment</span>
+                    <div class="select-wrap">
+                      <select id="kinetic-outline">
+                        <option value="mixed">Mixed</option>
+                        <option value="solid">Solid</option>
+                        <option value="outline">Outline</option>
+                      </select>
+                      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    </div>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Layout</span>
+                    <div class="select-wrap">
+                      <select id="kinetic-layout">
+                        <option value="auto">Automatic</option>
+                        <option value="single">Single hero</option>
+                        <option value="stacked">Stacked</option>
+                        <option value="offset">Offset cluster</option>
+                        <option value="wide">Wide phrase</option>
+                      </select>
+                      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    </div>
+                  </label>
+                </div>
+
                 <div class="toggles-row">
                   <label class="toggle">
                     <input id="kinetic-reduced-motion" type="checkbox" />
@@ -571,6 +636,7 @@
                   <button id="show-overlay" class="btn btn-primary" type="button">Show / update overlay</button>
                   <button id="hide-overlay" class="btn" type="button">Hide overlay</button>
                   <button id="preview-kinetic" class="btn" type="button">Preview Kinetic</button>
+                  <button id="reset-kinetic" class="btn" type="button">Reset Kinetic defaults</button>
                   <span id="overlay-status" class="status-note" role="status" aria-live="polite">Overlay hidden</span>
                 </div>
               </div>
