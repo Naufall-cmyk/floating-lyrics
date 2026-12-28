@@ -13,13 +13,13 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "floating-lyrics",
+        "title": "Rust FL",
         "width": 800,
         "height": 600
       },
       {
         "label": "overlay",
-        "title": "Floating Lyrics Overlay",
+        "title": "Rust FL Overlay",
         "url": "overlay.html",
         "width": 900,
         "height": 150,
