@@ -31,7 +31,7 @@ The project aims to provide a simple and visually appealing way to display lyric
 
 | Dashboard | Floating Overlay |
 |:---:|:---:|
-| ![Dashboard]("C:\Users\LENOVO\Documents\images\dashboard.png") | ![Overlay]("C:\Users\LENOVO\Documents\images\overlay.png") |
+| ![Dashboard](docs/images/dashboard.png) | ![Floating Overlay](docs/images/overlay.png) |
 
 ## Features
 
