@@ -13,14 +13,135 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, Window
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct OverlayLyricLine {
+    text: String,
+    timestamp_ms: Option<u64>,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct OverlayLyrics {
     primary_line: String,
     secondary_line: String,
+    #[serde(default)]
+    previous_line: Option<OverlayLyricLine>,
+    #[serde(default)]
+    current_line: Option<OverlayLyricLine>,
+    #[serde(default)]
+    next_line: Option<OverlayLyricLine>,
+}
+
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum OverlayMode {
+    #[default]
+    Standard,
+    Kinetic,
+}
+
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum KineticPreset {
+    #[default]
+    Editorial,
+    Minimal,
+    Explosive,
+}
+
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum KineticEasing {
+    #[default]
+    Snappy,
+    Smooth,
+    Linear,
+}
+
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum KineticMotionStyle {
+    #[default]
+    Editorial,
+    Float,
+    Drift,
+    Pulse,
+}
+
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum KineticTypography {
+    #[default]
+    Condensed,
+    Neutral,
+}
+
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum KineticOutline {
+    #[default]
+    Mixed,
+    Solid,
+    Outline,
+}
+
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum KineticLayout {
+    #[default]
+    Auto,
+    Single,
+    Stacked,
+    Offset,
+    Wide,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct KineticSettings {
+    preset: KineticPreset,
+    duration_ms: u32,
+    easing: KineticEasing,
+    motion_style: KineticMotionStyle,
+    speed: u16,
+    intensity: u8,
+    amplitude: u8,
+    typography: KineticTypography,
+    font_size: u16,
+    font_weight: u16,
+    outline: KineticOutline,
+    layout: KineticLayout,
+    reduced_motion: bool,
+    accents: bool,
+}
+
+impl Default for KineticSettings {
+    fn default() -> Self {
+        Self {
+            preset: KineticPreset::Editorial,
+            duration_ms: 240,
+            easing: KineticEasing::Snappy,
+            motion_style: KineticMotionStyle::Editorial,
+            speed: 100,
+            intensity: 75,
+            amplitude: 45,
+            typography: KineticTypography::Condensed,
+            font_size: 42,
+            font_weight: 850,
+            outline: KineticOutline::Mixed,
+            layout: KineticLayout::Auto,
+            reduced_motion: false,
+            accents: true,
+        }
+    }
 }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct OverlaySettings {
+    #[serde(default)]
+    mode: OverlayMode,
+    #[serde(default)]
+    kinetic: KineticSettings,
     primary_line: String,
     secondary_line: String,
     x: i32,
@@ -34,6 +155,8 @@ struct OverlaySettings {
 impl Default for OverlaySettings {
     fn default() -> Self {
         Self {
+            mode: OverlayMode::Standard,
+            kinetic: KineticSettings::default(),
             primary_line: "The quiet carries us through".into(),
             secondary_line: "We find our way into the dawn".into(),
             x: 100,
@@ -63,6 +186,15 @@ fn validate_settings(settings: &OverlaySettings) -> Result<(), String> {
     }
     if !(200..=4096).contains(&settings.width) || !(80..=2048).contains(&settings.height) {
         return Err("Overlay size must be between 200×80 and 4096×2048 pixels.".into());
+    }
+    if !(120..=720).contains(&settings.kinetic.duration_ms)
+        || !(50..=200).contains(&settings.kinetic.speed)
+        || settings.kinetic.intensity > 100
+        || settings.kinetic.amplitude > 100
+        || !(16..=160).contains(&settings.kinetic.font_size)
+        || !(500..=900).contains(&settings.kinetic.font_weight)
+    {
+        return Err("Kinetic values are outside their supported ranges.".into());
     }
     Ok(())
 }
@@ -137,6 +269,19 @@ fn apply_overlay_settings(
     validate_settings(&settings)?;
     let window = overlay_window(app)?;
     apply_native_settings(&window, &settings)?;
+    let mut current = state
+        .settings
+        .lock()
+        .map_err(|_| "Could not update overlay settings.".to_string())?;
+    save_settings(&state.settings_path, &settings)?;
+    *current = settings.clone();
+    drop(current);
+    window
+        .emit("overlay-mode-updated", settings.mode)
+        .map_err(|error| format!("Could not update overlay mode: {error}"))?;
+    window
+        .emit("overlay-kinetic-settings-updated", &settings.kinetic)
+        .map_err(|error| format!("Could not update Kinetic settings: {error}"))?;
     let overlay_lyrics = state
         .live_lyrics
         .lock()
@@ -145,18 +290,13 @@ fn apply_overlay_settings(
         .unwrap_or_else(|| OverlayLyrics {
             primary_line: settings.primary_line.clone(),
             secondary_line: settings.secondary_line.clone(),
+            previous_line: None,
+            current_line: None,
+            next_line: None,
         });
     window
         .emit("lyrics-update", overlay_lyrics)
         .map_err(|error| format!("Could not update overlay text: {error}"))?;
-
-    let mut current = state
-        .settings
-        .lock()
-        .map_err(|_| "Could not update overlay settings.".to_string())?;
-    save_settings(&state.settings_path, &settings)?;
-    *current = settings.clone();
-    drop(current);
     emit_settings_to_dashboard(app, &settings)
 }
 
@@ -207,6 +347,9 @@ fn get_overlay_lyrics(state: tauri::State<'_, OverlayState>) -> Result<OverlayLy
         .map(|settings| OverlayLyrics {
             primary_line: settings.primary_line.clone(),
             secondary_line: settings.secondary_line.clone(),
+            previous_line: None,
+            current_line: None,
+            next_line: None,
         })
         .map_err(|_| "Could not read the overlay lyrics.".to_string())
 }
@@ -234,6 +377,9 @@ fn set_live_overlay_lyrics(
                 .map(|settings| OverlayLyrics {
                     primary_line: settings.primary_line.clone(),
                     secondary_line: settings.secondary_line.clone(),
+                    previous_line: None,
+                    current_line: None,
+                    next_line: None,
                 })
                 .map_err(|_| "Could not read the overlay lyrics.".to_string())?
         }
@@ -439,4 +585,80 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod overlay_compatibility_tests {
+    use super::{
+        KineticEasing, KineticMotionStyle, KineticOutline, KineticPreset, KineticSettings,
+        KineticTypography, OverlayLyrics, OverlayMode, OverlaySettings,
+    };
+
+    #[test]
+    fn legacy_overlay_settings_and_lyrics_use_safe_defaults() {
+        let settings: OverlaySettings = serde_json::from_str(
+            r#"{
+                "primaryLine": "First line",
+                "secondaryLine": "Second line",
+                "x": 100,
+                "y": 100,
+                "width": 900,
+                "height": 150,
+                "clickThrough": true,
+                "alwaysOnTop": true
+            }"#,
+        )
+        .expect("legacy overlay settings should deserialize");
+        assert!(settings.mode == OverlayMode::Standard);
+        assert!(settings.kinetic.preset == KineticPreset::Editorial);
+        assert_eq!(settings.kinetic.duration_ms, 240);
+        assert!(settings.kinetic.easing == KineticEasing::Snappy);
+        assert!(settings.kinetic.motion_style == KineticMotionStyle::Editorial);
+        assert_eq!(settings.kinetic.speed, 100);
+        assert_eq!(settings.kinetic.intensity, 75);
+        assert_eq!(settings.kinetic.amplitude, 45);
+        assert!(settings.kinetic.typography == KineticTypography::Condensed);
+        assert_eq!(settings.kinetic.font_size, 42);
+        assert_eq!(settings.kinetic.font_weight, 850);
+        assert!(settings.kinetic.outline == KineticOutline::Mixed);
+        assert!(settings.kinetic.layout == super::KineticLayout::Auto);
+        assert!(!settings.kinetic.reduced_motion);
+        assert!(settings.kinetic.accents);
+
+        let lyrics: OverlayLyrics =
+            serde_json::from_str(r#"{"primaryLine":"First line","secondaryLine":"Second line"}"#)
+                .expect("legacy overlay lyrics should deserialize");
+        assert!(lyrics.previous_line.is_none());
+        assert!(lyrics.current_line.is_none());
+        assert!(lyrics.next_line.is_none());
+    }
+
+    #[test]
+    fn existing_kinetic_settings_use_defaults_for_new_options() {
+        let settings: KineticSettings = serde_json::from_str(
+            r#"{
+                "preset": "minimal",
+                "durationMs": 360,
+                "easing": "smooth",
+                "reducedMotion": true,
+                "accents": false
+            }"#,
+        )
+        .expect("existing Kinetic settings should deserialize");
+
+        assert!(settings.preset == KineticPreset::Minimal);
+        assert_eq!(settings.duration_ms, 360);
+        assert!(settings.easing == KineticEasing::Smooth);
+        assert!(settings.reduced_motion);
+        assert!(!settings.accents);
+        assert!(settings.motion_style == KineticMotionStyle::Editorial);
+        assert_eq!(settings.speed, 100);
+        assert_eq!(settings.intensity, 75);
+        assert_eq!(settings.amplitude, 45);
+        assert!(settings.typography == KineticTypography::Condensed);
+        assert_eq!(settings.font_size, 42);
+        assert_eq!(settings.font_weight, 850);
+        assert!(settings.outline == KineticOutline::Mixed);
+        assert!(settings.layout == super::KineticLayout::Auto);
+    }
 }

@@ -91,3 +91,463 @@ body {
     animation: none;
   }
 }
+
+.lyrics.is-kinetic > p {
+  visibility: hidden;
+}
+
+.kinetic-layer {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  display: none;
+  overflow: hidden;
+  color: #fff;
+  pointer-events: none;
+  background: transparent;
+  --kinetic-duration: 240ms;
+  --kinetic-continuous-duration: 2600ms;
+  --kinetic-easing: cubic-bezier(0.22, 1, 0.36, 1);
+  --kinetic-intensity: 0.75;
+  --kinetic-distance: 22.5px;
+  --kinetic-exit-distance: -7.9px;
+  --kinetic-start-scale: 0.74;
+  --kinetic-blur: 6px;
+  --kinetic-base-font: 42px;
+  --kinetic-font-weight: 850;
+  --kinetic-padding: 20px;
+  --kinetic-gap: 12px;
+  --kinetic-row-gap: 8px;
+  --kinetic-accent-size: 36px;
+  --kinetic-outline-width: 1.4px;
+  --kinetic-explosive-outline-width: 2px;
+}
+
+.lyrics.is-kinetic .kinetic-layer {
+  display: block;
+}
+
+.kinetic-accent-layer,
+.kinetic-composition-layer {
+  position: absolute;
+  inset: 5%;
+  overflow: hidden;
+  background: transparent;
+}
+
+.kinetic-accent-layer {
+  z-index: 0;
+}
+
+.kinetic-composition-layer {
+  z-index: 1;
+}
+
+.kinetic-composition {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kinetic-gap);
+  max-width: 100%;
+  max-height: 100%;
+  padding: var(--kinetic-padding);
+  overflow: hidden;
+  text-align: center;
+  font-size: var(--kinetic-base-font);
+  line-height: 0.9;
+  will-change: opacity, transform;
+}
+
+.kinetic-composition[data-anchor="upper"] {
+  align-content: flex-start;
+  padding-top: 2%;
+}
+
+.kinetic-composition[data-anchor="lower"] {
+  align-content: flex-end;
+  padding-bottom: 2%;
+}
+
+.kinetic-composition[data-anchor="left"] {
+  align-content: center;
+  align-items: flex-start;
+  justify-content: center;
+  text-align: left;
+}
+
+.kinetic-composition[data-anchor="right"] {
+  align-content: center;
+  align-items: flex-end;
+  justify-content: center;
+  text-align: right;
+}
+
+.kinetic-composition.layout-stacked {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: var(--kinetic-row-gap);
+}
+
+.kinetic-composition.layout-offset {
+  align-content: center;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.kinetic-composition.layout-wide {
+  gap: clamp(2px, 1vw, 14px);
+}
+
+.kinetic-word-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.03em 0.17em;
+  max-width: 100%;
+}
+
+.kinetic-word-slot {
+  display: inline-block;
+  flex: 0 1 auto;
+  max-width: 100%;
+  translate: 0 0;
+  animation-name: kinetic-editorial-motion;
+  animation-duration: var(--kinetic-continuous-duration);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-delay: var(--motion-delay, 0ms);
+  will-change: transform;
+}
+
+.kinetic-word-slot.is-hero .kinetic-word {
+  font-size: 1.12em;
+}
+
+.kinetic-word {
+  display: inline-block;
+  max-width: 100%;
+  color: #fff;
+  font-family: "Arial Narrow", "Aptos Narrow", Impact, sans-serif;
+  font-weight: var(--kinetic-font-weight);
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+  animation-name: var(--kinetic-motion, kinetic-rise-in);
+  animation-duration: var(--kinetic-duration);
+  animation-timing-function: var(--kinetic-easing);
+  animation-fill-mode: both;
+  will-change: opacity, transform, filter;
+}
+
+.kinetic-word.is-outline {
+  color: transparent;
+  -webkit-text-stroke: var(--kinetic-outline-width) #fff;
+  text-shadow: none;
+}
+
+.kinetic-word.is-emphasis {
+  color: #ededed;
+  -webkit-text-stroke-width: var(--kinetic-outline-width);
+}
+
+.kinetic-supporting-line {
+  flex-basis: 100%;
+  margin-top: 0.3em;
+  color: rgba(255, 255, 255, 0.76);
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 0.32em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+  text-transform: none;
+}
+
+.kinetic-layer[data-preset="editorial"][data-typography="condensed"] .kinetic-word {
+  text-transform: uppercase;
+}
+
+.kinetic-layer[data-preset="minimal"] .kinetic-word {
+  letter-spacing: -0.02em;
+}
+
+.kinetic-layer[data-preset="explosive"][data-typography="condensed"] .kinetic-word {
+  font-family: Impact, "Arial Narrow", "Aptos Narrow", sans-serif;
+  font-size: 1.08em;
+  letter-spacing: -0.055em;
+  text-transform: uppercase;
+}
+
+.kinetic-layer[data-typography="condensed"] .kinetic-word {
+  font-family: "Arial Narrow", "Aptos Narrow", Impact, sans-serif;
+}
+
+.kinetic-layer[data-typography="neutral"] .kinetic-word {
+  font-family: "Segoe UI", Arial, sans-serif;
+  letter-spacing: -0.045em;
+  text-transform: none;
+}
+
+.kinetic-layer[data-preset="minimal"][data-outline="mixed"] .kinetic-word.is-outline {
+  color: #ededed;
+  -webkit-text-stroke: 0;
+}
+
+.kinetic-layer[data-preset="explosive"] .kinetic-word.is-outline {
+  -webkit-text-stroke-width: var(--kinetic-explosive-outline-width);
+}
+
+@supports not (-webkit-text-stroke: 1px #fff) {
+  .kinetic-word.is-outline {
+    color: #fff;
+    text-shadow:
+      -1px -1px 0 #fff,
+      1px -1px 0 #fff,
+      -1px 1px 0 #fff,
+      1px 1px 0 #fff;
+  }
+}
+
+.kinetic-accent-holder {
+  position: absolute;
+  width: var(--kinetic-accent-size);
+  height: var(--kinetic-accent-size);
+  animation-name: kinetic-accent-editorial;
+  animation-duration: var(--kinetic-continuous-duration);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-delay: var(--accent-delay, 0ms);
+  will-change: transform;
+}
+
+.kinetic-accent {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  opacity: 0.62;
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.92);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: kinetic-accent-in var(--kinetic-duration) var(--kinetic-easing) both;
+}
+
+.kinetic-accent-holder[data-position="top-left"] {
+  top: 8%;
+  left: 7%;
+}
+
+.kinetic-accent-holder[data-position="top-right"] {
+  top: 9%;
+  right: 7%;
+}
+
+.kinetic-accent-holder[data-position="bottom-right"] {
+  right: 8%;
+  bottom: 8%;
+}
+
+.kinetic-accent-holder[data-position="bottom-left"] {
+  bottom: 8%;
+  left: 8%;
+}
+
+.kinetic-composition.is-entering {
+  animation: kinetic-composition-in var(--kinetic-duration) var(--kinetic-easing) both;
+}
+
+.kinetic-composition.is-exiting {
+  animation: kinetic-exit var(--kinetic-duration) var(--kinetic-easing) both;
+  pointer-events: none;
+}
+
+.kinetic-composition.is-empty-pause {
+  opacity: 0;
+}
+
+.kinetic-layer.is-reduced-motion .kinetic-composition,
+.kinetic-layer.is-reduced-motion .kinetic-word,
+.kinetic-layer.is-reduced-motion .kinetic-word-slot,
+.kinetic-layer.is-reduced-motion .kinetic-accent-holder,
+.kinetic-layer.is-reduced-motion .kinetic-accent {
+  animation: none !important;
+  filter: none !important;
+}
+
+.kinetic-layer.is-static-motion .kinetic-word-slot,
+.kinetic-layer.is-static-motion .kinetic-accent-holder {
+  animation: none !important;
+}
+
+.kinetic-layer[data-motion-style="float"] .kinetic-word-slot {
+  animation-name: kinetic-float-motion;
+}
+
+.kinetic-layer[data-motion-style="drift"] .kinetic-word-slot {
+  animation-name: kinetic-drift-motion;
+}
+
+.kinetic-layer[data-motion-style="pulse"] .kinetic-word-slot {
+  animation-name: kinetic-pulse-motion;
+}
+
+.kinetic-layer[data-motion-style="float"] .kinetic-accent-holder {
+  animation-name: kinetic-accent-float;
+}
+
+.kinetic-layer[data-motion-style="drift"] .kinetic-accent-holder {
+  animation-name: kinetic-accent-drift;
+}
+
+.kinetic-layer[data-motion-style="pulse"] .kinetic-accent-holder {
+  animation-name: kinetic-accent-pulse;
+}
+
+@keyframes kinetic-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes kinetic-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--kinetic-start-scale));
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes kinetic-rise-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--kinetic-distance), 0) scale(var(--kinetic-start-scale));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes kinetic-slide-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--kinetic-slide-from, var(--kinetic-distance)), 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes kinetic-blur-in {
+  from {
+    opacity: 0;
+    filter: blur(var(--kinetic-blur));
+    transform: scale(var(--kinetic-start-scale));
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: scale(1);
+  }
+}
+
+@keyframes kinetic-composition-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes kinetic-exit {
+  to {
+    opacity: 0;
+    filter: blur(2px);
+    transform: translate3d(0, var(--kinetic-exit-distance), 0) scale(0.96);
+  }
+}
+
+@keyframes kinetic-accent-in {
+  from {
+    opacity: 0;
+    transform: scale(0.72) rotate(-12deg);
+  }
+  to {
+    opacity: 0.62;
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes kinetic-editorial-motion {
+  to {
+    transform:
+      translate3d(var(--motion-x), var(--motion-y), 0)
+      rotate(var(--motion-rotation))
+      scale(var(--motion-scale));
+  }
+}
+
+@keyframes kinetic-float-motion {
+  to {
+    transform: translate3d(0, var(--motion-y), 0) scale(var(--motion-scale));
+  }
+}
+
+@keyframes kinetic-drift-motion {
+  to {
+    transform:
+      translate3d(var(--motion-x), var(--motion-y), 0)
+      rotate(var(--motion-rotation));
+  }
+}
+
+@keyframes kinetic-pulse-motion {
+  to {
+    transform: scale(var(--motion-pulse-scale));
+  }
+}
+
+@keyframes kinetic-accent-editorial {
+  to {
+    transform:
+      translate3d(var(--accent-x), var(--accent-y), 0)
+      rotate(var(--accent-rotation));
+  }
+}
+
+@keyframes kinetic-accent-float {
+  to {
+    transform: translate3d(0, var(--accent-y), 0) rotate(var(--accent-rotation));
+  }
+}
+
+@keyframes kinetic-accent-drift {
+  to {
+    transform: translate3d(var(--accent-x), var(--accent-y), 0) rotate(var(--accent-rotation));
+  }
+}
+
+@keyframes kinetic-accent-pulse {
+  to {
+    transform: scale(var(--motion-pulse-scale));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kinetic-composition,
+  .kinetic-word,
+  .kinetic-word-slot,
+  .kinetic-accent-holder,
+  .kinetic-accent {
+    animation: none !important;
+    filter: none !important;
+  }
+}

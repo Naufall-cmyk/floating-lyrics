@@ -1,5 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { emitTo, listen } from "@tauri-apps/api/event";
+import type {
+  KineticSettings,
+  OverlayLyricLine,
+  OverlayLyrics,
+  OverlayMode,
+} from "./overlay-types";
+import { DEFAULT_KINETIC_SETTINGS } from "./overlay-types";
 
 // ============================================================================
 // Types (matching Rust backend payloads)
@@ -17,6 +24,8 @@ type PlaybackStatus =
 type MediaKind = "music" | "video" | "image" | "unknown";
 
 interface OverlaySettings {
+  mode: OverlayMode;
+  kinetic: KineticSettings;
   primaryLine: string;
   secondaryLine: string;
   x: number;
@@ -355,6 +364,8 @@ const overlayStateBadge = document.querySelector<HTMLElement>("#overlay-state-ba
 const overlayStatusBadgeText = document.querySelector<HTMLElement>("#overlay-status-badge-text");
 const showOverlayButton = document.querySelector<HTMLButtonElement>("#show-overlay");
 const hideOverlayButton = document.querySelector<HTMLButtonElement>("#hide-overlay");
+const previewKineticButton = document.querySelector<HTMLButtonElement>("#preview-kinetic");
+const resetKineticButton = document.querySelector<HTMLButtonElement>("#reset-kinetic");
 const overlaySyncLive = document.querySelector<HTMLInputElement>("#overlay-sync-live");
 
 // Appearance & Provider Settings
@@ -870,7 +881,64 @@ function setOverlayStatus(message: string, isError = false): void {
 }
 
 function readOverlaySettings(): OverlaySettings {
+  const durationMs = Number(
+    document.querySelector<HTMLInputElement>("#kinetic-duration")?.value,
+  );
+  const intensity = Number(
+    document.querySelector<HTMLInputElement>("#kinetic-intensity")?.value,
+  );
+  const speed = Number(document.querySelector<HTMLInputElement>("#kinetic-speed")?.value);
+  const amplitude = Number(
+    document.querySelector<HTMLInputElement>("#kinetic-amplitude")?.value,
+  );
+  const fontSize = Number(
+    document.querySelector<HTMLInputElement>("#kinetic-font-size")?.value,
+  );
+  const fontWeight = Number(
+    document.querySelector<HTMLInputElement>("#kinetic-font-weight")?.value,
+  );
+  const presetValue = document.querySelector<HTMLSelectElement>("#kinetic-preset")?.value;
+  const easingValue = document.querySelector<HTMLSelectElement>("#kinetic-easing")?.value;
+  const motionStyleValue =
+    document.querySelector<HTMLSelectElement>("#kinetic-motion-style")?.value;
+  const typographyValue =
+    document.querySelector<HTMLSelectElement>("#kinetic-typography")?.value;
+  const outlineValue = document.querySelector<HTMLSelectElement>("#kinetic-outline")?.value;
+  const layoutValue = document.querySelector<HTMLSelectElement>("#kinetic-layout")?.value;
   return {
+    mode: document.querySelector<HTMLSelectElement>("#overlay-mode")?.value === "kinetic"
+      ? "kinetic"
+      : "standard",
+    kinetic: {
+      preset: presetValue === "minimal" || presetValue === "explosive"
+        ? presetValue
+        : "editorial",
+      durationMs: Number.isFinite(durationMs) ? durationMs : 240,
+      easing: easingValue === "smooth" || easingValue === "linear"
+        ? easingValue
+        : "snappy",
+      motionStyle:
+        motionStyleValue === "float" || motionStyleValue === "drift" || motionStyleValue === "pulse"
+          ? motionStyleValue
+          : "editorial",
+      speed: Number.isFinite(speed) ? speed : 100,
+      intensity: Number.isFinite(intensity) ? intensity : 75,
+      amplitude: Number.isFinite(amplitude) ? amplitude : 45,
+      typography: typographyValue === "neutral" ? typographyValue : "condensed",
+      fontSize: Number.isFinite(fontSize) ? fontSize : 42,
+      fontWeight: Number.isFinite(fontWeight) ? fontWeight : 850,
+      outline: outlineValue === "solid" || outlineValue === "outline" ? outlineValue : "mixed",
+      layout:
+        layoutValue === "single" ||
+        layoutValue === "stacked" ||
+        layoutValue === "offset" ||
+        layoutValue === "wide"
+          ? layoutValue
+          : "auto",
+      reducedMotion:
+        document.querySelector<HTMLInputElement>("#kinetic-reduced-motion")?.checked ?? false,
+      accents: document.querySelector<HTMLInputElement>("#kinetic-accents")?.checked ?? true,
+    },
     primaryLine: (document.querySelector<HTMLInputElement>("#overlay-line-1")?.value ?? "").trim(),
     secondaryLine: (document.querySelector<HTMLInputElement>("#overlay-line-2")?.value ?? "").trim(),
     x: Number(document.querySelector<HTMLInputElement>("#overlay-x")?.value),
@@ -891,6 +959,30 @@ function renderOverlaySettings(settings: OverlaySettings, includeLyrics = false)
   setVal("#overlay-y", settings.y);
   setVal("#overlay-width", settings.width);
   setVal("#overlay-height", settings.height);
+  setVal("#kinetic-duration", settings.kinetic.durationMs);
+  setVal("#kinetic-intensity", settings.kinetic.intensity);
+  setVal("#kinetic-speed", settings.kinetic.speed);
+  setVal("#kinetic-amplitude", settings.kinetic.amplitude);
+  setVal("#kinetic-font-size", settings.kinetic.fontSize);
+  setVal("#kinetic-font-weight", settings.kinetic.fontWeight);
+  const mode = document.querySelector<HTMLSelectElement>("#overlay-mode");
+  if (mode) mode.value = settings.mode;
+  const preset = document.querySelector<HTMLSelectElement>("#kinetic-preset");
+  if (preset) preset.value = settings.kinetic.preset;
+  const easing = document.querySelector<HTMLSelectElement>("#kinetic-easing");
+  if (easing) easing.value = settings.kinetic.easing;
+  const motionStyle = document.querySelector<HTMLSelectElement>("#kinetic-motion-style");
+  if (motionStyle) motionStyle.value = settings.kinetic.motionStyle;
+  const typography = document.querySelector<HTMLSelectElement>("#kinetic-typography");
+  if (typography) typography.value = settings.kinetic.typography;
+  const outline = document.querySelector<HTMLSelectElement>("#kinetic-outline");
+  if (outline) outline.value = settings.kinetic.outline;
+  const layout = document.querySelector<HTMLSelectElement>("#kinetic-layout");
+  if (layout) layout.value = settings.kinetic.layout;
+  const reducedMotion = document.querySelector<HTMLInputElement>("#kinetic-reduced-motion");
+  if (reducedMotion) reducedMotion.checked = settings.kinetic.reducedMotion;
+  const accents = document.querySelector<HTMLInputElement>("#kinetic-accents");
+  if (accents) accents.checked = settings.kinetic.accents;
 
   const clickThrough = document.querySelector<HTMLInputElement>("#overlay-click-through");
   if (clickThrough) clickThrough.checked = settings.clickThrough;
@@ -962,10 +1054,54 @@ function queueSettingsUpdate(): void {
   "#overlay-y",
   "#overlay-width",
   "#overlay-height",
+  "#overlay-mode",
+  "#kinetic-preset",
+  "#kinetic-duration",
+  "#kinetic-easing",
+  "#kinetic-intensity",
+  "#kinetic-motion-style",
+  "#kinetic-speed",
+  "#kinetic-amplitude",
+  "#kinetic-typography",
+  "#kinetic-font-size",
+  "#kinetic-font-weight",
+  "#kinetic-outline",
+  "#kinetic-layout",
+  "#kinetic-reduced-motion",
+  "#kinetic-accents",
   "#overlay-click-through",
   "#overlay-always-on-top",
 ].forEach((selector) => {
   document.querySelector<HTMLInputElement>(selector)?.addEventListener("change", queueSettingsUpdate);
+});
+
+resetKineticButton?.addEventListener("click", async () => {
+  const defaults = DEFAULT_KINETIC_SETTINGS;
+  const values: Array<[string, string | number]> = [
+    ["#kinetic-preset", defaults.preset],
+    ["#kinetic-duration", defaults.durationMs],
+    ["#kinetic-easing", defaults.easing],
+    ["#kinetic-motion-style", defaults.motionStyle],
+    ["#kinetic-speed", defaults.speed],
+    ["#kinetic-intensity", defaults.intensity],
+    ["#kinetic-amplitude", defaults.amplitude],
+    ["#kinetic-typography", defaults.typography],
+    ["#kinetic-font-size", defaults.fontSize],
+    ["#kinetic-font-weight", defaults.fontWeight],
+    ["#kinetic-outline", defaults.outline],
+    ["#kinetic-layout", defaults.layout],
+  ];
+  for (const [selector, value] of values) {
+    const input = document.querySelector<HTMLInputElement>(selector);
+    if (input) input.value = String(value);
+  }
+  const reducedMotion = document.querySelector<HTMLInputElement>("#kinetic-reduced-motion");
+  if (reducedMotion) reducedMotion.checked = defaults.reducedMotion;
+  const accents = document.querySelector<HTMLInputElement>("#kinetic-accents");
+  if (accents) accents.checked = defaults.accents;
+  await settingsReady;
+  await settingsUpdateQueue;
+  await applyOverlaySettings(false);
 });
 
 showOverlayButton?.addEventListener("click", async () => {
@@ -975,6 +1111,47 @@ showOverlayButton?.addEventListener("click", async () => {
     await applyOverlaySettings(true);
   } catch (error) {
     setOverlayStatus(`Could not show overlay: ${String(error)}`, true);
+  }
+});
+
+function makeKineticPreviewLyrics(): OverlayLyrics[] {
+  const samples = [
+    "WORDS IN MOTION",
+    "SHAPE THE MOMENT",
+    "MOVE THROUGH LIGHT",
+    "A THOUSAND SPARKS",
+    "",
+  ];
+  return samples.map((text, index) => {
+    const previousText = samples[index - 1] ?? "";
+    const nextText = samples[index + 1] ?? "";
+    const toLine = (lineText: string): OverlayLyricLine | null =>
+      lineText ? { text: lineText, timestampMs: null } : null;
+    return {
+      primaryLine: text,
+      secondaryLine: nextText,
+      previousLine: toLine(previousText),
+      currentLine: text ? { text, timestampMs: null } : { text: "", timestampMs: null },
+      nextLine: toLine(nextText),
+    };
+  });
+}
+
+previewKineticButton?.addEventListener("click", async () => {
+  previewKineticButton.disabled = true;
+  try {
+    await settingsReady;
+    await settingsUpdateQueue;
+    const settings = readOverlaySettings();
+    await invoke("show_overlay", { settings });
+    isOverlayVisible = true;
+    renderOverlaySettings(settings);
+    setOverlayStatus("Kinetic preview running · dummy lyrics only");
+    await emitTo("overlay", "kinetic-preview", makeKineticPreviewLyrics());
+  } catch (error) {
+    setOverlayStatus(`Could not preview Kinetic Mode: ${String(error)}`, true);
+  } finally {
+    previewKineticButton.disabled = false;
   }
 });
 
@@ -1580,13 +1757,24 @@ function showLyricsEmpty(message: string): void {
   if (fullStageEmptyText) fullStageEmptyText.textContent = message;
 }
 
-function pushLiveOverlayLyrics(primaryLine: string, secondaryLine: string): void {
+function pushLiveOverlayLyrics(
+  primaryLine: string,
+  secondaryLine: string,
+  lineContext?: Pick<OverlayLyrics, "previousLine" | "currentLine" | "nextLine">,
+): void {
   if (!overlaySyncLive?.checked) return;
-  const key = `${primaryLine}\0${secondaryLine}`;
+  const lyrics: OverlayLyrics = {
+    primaryLine,
+    secondaryLine,
+    previousLine: lineContext?.previousLine ?? null,
+    currentLine: lineContext?.currentLine ?? null,
+    nextLine: lineContext?.nextLine ?? null,
+  };
+  const key = JSON.stringify(lyrics);
   if (key === lastOverlayKey) return;
   lastOverlayKey = key;
-  void invoke("set_live_overlay_lyrics", {
-    lyrics: { primaryLine, secondaryLine },
+  void invoke<void>("set_live_overlay_lyrics", {
+    lyrics,
   }).catch(() => {
     // Ignore when running outside Tauri during browser layout testing.
   });
@@ -1656,6 +1844,9 @@ function syncDisplayedLyrics(track: TrackSnapshot | null): void {
 
   const prev = idx !== null && idx > 0 ? lyrics.lines[idx - 1].text : "";
   const active = idx !== null ? lyrics.lines[idx].text : "";
+  const previousLine = idx !== null && idx > 0 ? lyrics.lines[idx - 1] : null;
+  const currentLine = idx !== null ? lyrics.lines[idx] : null;
+  const nextLine = idx !== null ? lyrics.lines[idx + 1] ?? null : lyrics.lines[0] ?? null;
   const next =
     idx !== null ? lyrics.lines[idx + 1]?.text ?? "" : lyrics.lines[0]?.text ?? "";
 
@@ -1691,7 +1882,13 @@ function syncDisplayedLyrics(track: TrackSnapshot | null): void {
     triggerLyricStepMotion(direction);
   }
 
-  pushLiveOverlayLyrics(active || (idx === null ? track.title : ""), next);
+  const toOverlayLine = (line: LyricLine | null): OverlayLyricLine | null =>
+    line ? { text: line.text, timestampMs: line.timestampMs } : null;
+  pushLiveOverlayLyrics(active || (idx === null ? track.title : ""), next, {
+    previousLine: toOverlayLine(previousLine),
+    currentLine: toOverlayLine(currentLine),
+    nextLine: toOverlayLine(nextLine),
+  });
 }
 
 function renderLyricsResult(result: LyricsResult, track: TrackSnapshot): void {
