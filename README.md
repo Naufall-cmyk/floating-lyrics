@@ -1,17 +1,21 @@
 # Floating Lyrics
 
-<p align="center">
-  **A lightweight floating lyrics application for desktop.**
-  
-  Display synchronized lyrics in a clean, transparent overlay while enjoying your favorite music.
-</p>
+<div align="center">
 
-<p align="center">
-  ![Rust](https://img.shields.io/badge/Rust-000000?style=flat&logo=rust&logoColor=white)
-  ![Tauri](https://img.shields.io/badge/Tauri-24C8DB?style=flat&logo=tauri&logoColor=white)
-  ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white)
-  ![Platform](https://img.shields.io/badge/Platform-Windows-blue?style=flat&logo=windows&logoColor=white)
-</p>
+  <strong>A lightweight floating lyrics application for desktop.</strong>
+
+  <br>
+
+  Display synchronized lyrics in a clean, transparent overlay while enjoying your favorite music.
+
+  <br><br>
+
+  <img src="https://img.shields.io/badge/Rust-000000?style=flat&logo=rust&logoColor=white" alt="Rust">
+  <img src="https://img.shields.io/badge/Tauri-24C8DB?style=flat&logo=tauri&logoColor=white" alt="Tauri">
+  <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/Platform-Windows-blue?style=flat&logo=windows&logoColor=white" alt="Windows">
+
+</div>
 
 ---
 
