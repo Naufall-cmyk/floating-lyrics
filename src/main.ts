@@ -457,6 +457,29 @@ function switchView(view: ViewId, focusSection?: string): void {
 
   playerLyricsBtn?.classList.toggle("is-active", view === "lyrics");
 
+  // Sync V45 persistent topbar title, icon, and quick-switch pill tabs
+  const topbarTitles: Record<ViewId, string> = {
+    home: "Overview",
+    lyrics: "Lyrics",
+    sources: "Sources",
+    overlay: "Overlay",
+    history: "History",
+    settings: "Settings",
+  };
+  const topbarTitleEl = document.querySelector<HTMLElement>("#topbar-page-title");
+  if (topbarTitleEl) topbarTitleEl.textContent = topbarTitles[view];
+  const topbarIconEl = document.querySelector<HTMLElement>("#topbar-page-icon");
+  const activeSidebarSvg = document.querySelector<SVGElement>(`.sidebar .nav-item[data-nav="${view}"]:not([data-focus-section]) svg`);
+  if (topbarIconEl && activeSidebarSvg) {
+    topbarIconEl.replaceChildren(activeSidebarSvg.cloneNode(true));
+  }
+  for (const pill of document.querySelectorAll<HTMLButtonElement>(".pill-tab[data-nav]")) {
+    const matched = pill.dataset.nav === view;
+    pill.classList.toggle("is-active", matched);
+    pill.setAttribute("aria-selected", String(matched));
+  }
+  appShell?.classList.remove("is-mobile-nav-open");
+
   closeAllPopovers();
   if (mainArea) mainArea.scrollTop = 0;
 
@@ -485,29 +508,162 @@ for (const btn of navButtons) {
 }
 
 function applySidebarCollapsed(collapsed: boolean): void {
-  appShell?.classList.toggle("is-sidebar-collapsed", collapsed);
+  // V45 sidebar: slim by default, expanded when pinned or hovered
+  const isPinnedExpanded = !collapsed;
+  appShell?.classList.toggle("is-sidebar-pinned", isPinnedExpanded);
+  appShell?.classList.toggle("is-sidebar-expanded", isPinnedExpanded);
   if (sidebarCollapseBtn) {
-    const label = collapsed ? "Expand sidebar" : "Collapse sidebar";
+    const label = isPinnedExpanded ? "Collapse sidebar" : "Pin sidebar open";
     sidebarCollapseBtn.setAttribute("aria-label", label);
     sidebarCollapseBtn.title = label;
   }
 }
 
 try {
-  applySidebarCollapsed(localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1");
+  // Default to slim V45 rail unless user explicitly pinned it open
+  applySidebarCollapsed(localStorage.getItem(SIDEBAR_STORAGE_KEY) !== "0");
 } catch {
-  // Ignore storage restrictions.
+  applySidebarCollapsed(true);
 }
 
 sidebarCollapseBtn?.addEventListener("click", () => {
-  const next = !appShell?.classList.contains("is-sidebar-collapsed");
-  applySidebarCollapsed(next);
+  const nextPinned = !appShell?.classList.contains("is-sidebar-pinned");
+  applySidebarCollapsed(!nextPinned);
   try {
-    localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0");
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, nextPinned ? "0" : "1");
   } catch {
     // Ignore storage restrictions.
   }
 });
+
+// V45 Sidebar hover-expand with 150ms collapse delay so brief passes don't flicker
+const sidebarEl = document.querySelector<HTMLElement>(".sidebar");
+let sidebarCollapseTimer: number | null = null;
+sidebarEl?.addEventListener("pointerenter", () => {
+  if (window.innerWidth <= 768) return;
+  if (sidebarCollapseTimer !== null) {
+    window.clearTimeout(sidebarCollapseTimer);
+    sidebarCollapseTimer = null;
+  }
+  appShell?.classList.add("is-sidebar-expanded");
+});
+sidebarEl?.addEventListener("pointerleave", () => {
+  if (window.innerWidth <= 768) return;
+  if (appShell?.classList.contains("is-sidebar-pinned")) return;
+  sidebarCollapseTimer = window.setTimeout(() => {
+    sidebarCollapseTimer = null;
+    if (!appShell?.classList.contains("is-sidebar-pinned")) {
+      appShell?.classList.remove("is-sidebar-expanded");
+    }
+  }, 150);
+});
+
+// Mobile navigation drawer toggle
+const mobileMenuBtn = document.querySelector<HTMLButtonElement>("#mobile-menu-btn");
+mobileMenuBtn?.addEventListener("click", () => {
+  appShell?.classList.toggle("is-mobile-nav-open");
+});
+
+// V45 Theme Toggle (Light / Dark with localStorage + prefers-color-scheme)
+const THEME_STORAGE_KEY = "floating-lyrics.theme.v1";
+const themeToggleBtn = document.querySelector<HTMLButtonElement>("#theme-toggle-btn");
+const metaThemeColor = document.querySelector<HTMLMetaElement>("#meta-theme-color");
+
+function applyTheme(theme: "dark" | "light", persist = true): void {
+  document.documentElement.setAttribute("data-theme", theme);
+  if (metaThemeColor) {
+    metaThemeColor.content = theme === "light" ? "#e7e3ea" : "#242226";
+  }
+  if (themeToggleBtn) {
+    const label = theme === "light" ? "Switch to dark theme" : "Switch to light theme";
+    themeToggleBtn.setAttribute("aria-label", label);
+    themeToggleBtn.title = label;
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage restrictions.
+    }
+  }
+}
+
+applyTheme(
+  document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark",
+  false,
+);
+
+themeToggleBtn?.addEventListener("click", () => {
+  const current = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+  applyTheme(current === "light" ? "dark" : "light", true);
+});
+
+// V45 Real-Data Activity Bar Card Updater
+let v45CachedCount = 0;
+function updateV45ActivityBars(): void {
+  const sessionsCount = latestMediaState?.sessions.length ?? 0;
+  const historyCount = loadRecents().length;
+  const linesCount =
+    currentLyrics?.kind === "synced"
+      ? currentLyrics.lines.length
+      : currentLyrics?.kind === "plain" && currentLyrics.plainLyrics
+        ? currentLyrics.plainLyrics.split("\n").filter((l) => l.trim()).length
+        : 0;
+
+  const setBar = (valId: string, barId: string, count: number, maxRef: number): void => {
+    const valEl = document.querySelector<HTMLElement>(valId);
+    const barEl = document.querySelector<HTMLElement>(barId);
+    if (valEl) valEl.textContent = String(count);
+    if (barEl) {
+      const pct = count === 0 ? 10 : Math.min(100, Math.max(16, Math.round((count / Math.max(1, maxRef)) * 100)));
+      barEl.style.setProperty("--bar-pct", `${pct}%`);
+    }
+  };
+
+  setBar("#v45-val-sessions", "#v45-bar-sessions", sessionsCount, Math.max(4, sessionsCount));
+  setBar("#v45-val-cache", "#v45-bar-cache", v45CachedCount, Math.max(10, v45CachedCount));
+  setBar("#v45-val-history", "#v45-bar-history", historyCount, Math.max(12, historyCount));
+  setBar("#v45-val-lines", "#v45-bar-lines", linesCount, Math.max(40, linesCount));
+
+  const miniOverlay = document.querySelector<HTMLElement>("#v45-mini-overlay");
+  if (miniOverlay) miniOverlay.textContent = isOverlayVisible ? "Visible" : "Hidden";
+}
+
+// V45 Magenta Wave Marker & Hover Tooltip
+const v45WaveWrap = document.querySelector<HTMLElement>("#v45-wave-wrap");
+const v45WaveLine = document.querySelector<SVGPathElement>("#v45-wave-line");
+const v45WaveMarker = document.querySelector<SVGCircleElement>("#v45-wave-marker");
+const v45WaveTooltip = document.querySelector<HTMLElement>("#v45-wave-tooltip");
+const v45WaveTooltipText = document.querySelector<HTMLElement>("#v45-wave-tooltip-text");
+
+function updateV45WaveMarker(progressPct: number, isPlaying: boolean): void {
+  v45WaveWrap?.classList.toggle("is-playing", isPlaying);
+  if (!v45WaveLine || !v45WaveMarker) return;
+  try {
+    const totalLen = v45WaveLine.getTotalLength();
+    const clamped = Math.max(0, Math.min(1, progressPct / 100));
+    const pt = v45WaveLine.getPointAtLength(totalLen * clamped);
+    v45WaveMarker.setAttribute("cx", pt.x.toFixed(1));
+    v45WaveMarker.setAttribute("cy", pt.y.toFixed(1));
+  } catch {
+    // Ignore SVG geometry errors when hidden.
+  }
+}
+
+v45WaveWrap?.addEventListener("pointermove", (event) => {
+  if (!v45WaveWrap || !v45WaveTooltip || !v45WaveTooltipText) return;
+  const rect = v45WaveWrap.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / Math.max(1, rect.width)));
+  const track = latestMediaState?.track;
+  const dur = track?.durationMs ?? null;
+  v45WaveTooltip.hidden = false;
+  v45WaveTooltip.style.left = `${Math.min(rect.width - 72, Math.max(8, event.clientX - rect.left - 24))}px`;
+  v45WaveTooltipText.textContent = dur !== null && dur > 0 ? formatTime(dur * ratio) : `${Math.round(ratio * 100)}%`;
+});
+v45WaveWrap?.addEventListener("pointerleave", () => {
+  if (v45WaveTooltip) v45WaveTooltip.hidden = true;
+});
+updateV45ActivityBars();
 
 heroCarouselNext?.addEventListener("click", () => {
   heroRail?.scrollBy({ left: 380, behavior: "smooth" });
@@ -878,6 +1034,7 @@ function setOverlayStatus(message: string, isError = false): void {
   overlayStateBadge?.classList.toggle("is-live", isOverlayVisible && !isError);
   overlayStateBadge?.classList.toggle("is-error", isError);
   playerOverlayToggle?.classList.toggle("is-active", isOverlayVisible);
+  updateV45ActivityBars();
 }
 
 function readOverlaySettings(): OverlaySettings {
@@ -1196,6 +1353,8 @@ async function refreshProviderStatus(): Promise<void> {
     if (providerNameEl && primary) providerNameEl.textContent = primary.displayName;
     if (providerCacheCount) providerCacheCount.textContent = String(status.cacheEntries);
     if (navCacheCount) navCacheCount.textContent = String(status.cacheEntries);
+    v45CachedCount = status.cacheEntries;
+    updateV45ActivityBars();
     if (providerCachePath) providerCachePath.textContent = status.cachePath ?? "In-memory";
     if (sidebarProviderSub) {
       sidebarProviderSub.textContent = `${status.cacheEntries} cached · Ready`;
@@ -1291,6 +1450,7 @@ function renderTimeline(track: TrackSnapshot | null): void {
         ? Math.min(100, Math.max(0, (pos / track.durationMs) * 100))
         : 0;
     timelineFill.style.width = `${pct.toFixed(2)}%`;
+    updateV45WaveMarker(pct, track.isPlaying);
   }
 }
 
@@ -1639,7 +1799,7 @@ function renderMediaState(state: MediaStatePayload): void {
 
     recordRecentTrack(track);
   } else {
-    appShell?.style.setProperty("--ambient-a", "rgba(240, 82, 104, 0.065)");
+    appShell?.style.setProperty("--ambient-a", "rgba(76, 141, 246, 0.065)");
     appShell?.style.setProperty("--ambient-b", "rgba(88, 118, 224, 0.045)");
     if (heroTrackMonogram) heroTrackMonogram.textContent = "♪";
     if (playerMonogram) playerMonogram.textContent = "♪";
@@ -1691,6 +1851,7 @@ function renderMediaState(state: MediaStatePayload): void {
   renderTimeline(track);
   maybeFetchLyricsForTrack(track, false);
   syncDisplayedLyrics(track);
+  updateV45ActivityBars();
   if (track?.isPlaying) {
     positionFrameId = window.requestAnimationFrame(tickPosition);
   }
@@ -1925,6 +2086,7 @@ function renderLyricsResult(result: LyricsResult, track: TrackSnapshot): void {
     buildFullLyricsList(result.lines);
 
     syncDisplayedLyrics(track);
+    updateV45ActivityBars();
     void refreshProviderStatus();
     return;
   }

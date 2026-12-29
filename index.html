@@ -3,9 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#1d1d1f" />
-    <meta name="description" content="Floating Lyrics — dark Liquid Glass desktop lyrics and Windows media companion." />
+    <meta name="theme-color" content="#242226" id="meta-theme-color" />
+    <meta name="description" content="Floating Lyrics — dark desktop lyrics workspace and Windows media companion." />
     <title>Floating Lyrics</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("floating-lyrics.theme.v1");
+          var theme = saved === "light" || saved === "dark"
+            ? saved
+            : (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+          document.documentElement.setAttribute("data-theme", theme);
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+      })();
+    </script>
     <link rel="stylesheet" href="/src/styles.css" />
     <script type="module" src="/src/main.ts" defer></script>
   </head>
@@ -141,132 +154,161 @@
 
       <!-- Main Scrollable Content -->
       <main class="main-area" id="main-area">
+        <!-- Persistent V45 Workspace Topbar -->
+        <header class="workspace-topbar" id="workspace-topbar">
+          <div class="topbar-left">
+            <button
+              type="button"
+              class="icon-btn mobile-menu-btn"
+              id="mobile-menu-btn"
+              aria-label="Toggle navigation"
+              title="Menu"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 7h16M4 12h16M4 17h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+            </button>
+            <span class="topbar-page-badge" id="topbar-page-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M4 10.6 12 4l8 6.6V19a1.8 1.8 0 0 1-1.8 1.8h-4.1v-5.5h-4.2v5.5H5.8A1.8 1.8 0 0 1 4 19v-8.4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <h1 class="topbar-title" id="topbar-page-title">Overview</h1>
+          </div>
+
+          <div class="topbar-center">
+            <div class="period-pills" role="tablist" aria-label="Workspace quick switch">
+              <button type="button" class="pill-tab is-active" data-nav="home" role="tab" aria-selected="true">Overview</button>
+              <button type="button" class="pill-tab" data-nav="lyrics" role="tab" aria-selected="false">Lyrics</button>
+              <button type="button" class="pill-tab" data-nav="sources" role="tab" aria-selected="false">Sources</button>
+              <button type="button" class="pill-tab" data-nav="overlay" role="tab" aria-selected="false">Overlay</button>
+              <button type="button" class="pill-tab" data-nav="history" role="tab" aria-selected="false">History</button>
+            </div>
+          </div>
+
+          <div class="topbar-right">
+            <button
+              type="button"
+              class="header-status pill-control"
+              id="header-status"
+              data-nav="sources"
+              title="View active Windows media sources"
+            >
+              <span class="status-dot"></span>
+              <span class="label" id="header-status-text">Checking media…</span>
+            </button>
+            <button
+              type="button"
+              class="icon-btn topbar-icon-btn"
+              id="theme-toggle-btn"
+              aria-label="Toggle light and dark theme"
+              title="Toggle theme"
+            >
+              <svg class="icon-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.8" />
+                <path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+              </svg>
+              <svg class="icon-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M19.2 14.8A7.6 7.6 0 0 1 9.2 4.8a7.6 7.6 0 1 0 10 10Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="icon-btn topbar-icon-btn"
+              data-nav="settings"
+              aria-label="Open settings"
+              title="Settings"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8" />
+                <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z" stroke="currentColor" stroke-width="1.5" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="topbar-avatar"
+              data-nav="settings"
+              data-focus-section="provider"
+              title="LRCLIB Provider &amp; Cache"
+              aria-label="LRCLIB Provider &amp; Cache"
+            >LR</button>
+          </div>
+        </header>
+
         <div class="view-container">
           <!-- ==================== HOME VIEW ==================== -->
           <section class="view" id="view-home" aria-labelledby="home-title">
-            <header class="page-header">
-              <h1 class="page-title" id="home-title">Home</h1>
-              <button
-                type="button"
-                class="header-status glass-subtle"
-                id="header-status"
-                data-nav="sources"
-                title="View active Windows media sources"
-              >
-                <span class="status-dot"></span>
-                <span class="label" id="header-status-text">Checking Windows media…</span>
-              </button>
-            </header>
+            <h2 class="sr-only" id="home-title">Overview</h2>
 
-            <!-- Hero Portrait Carousel (Real Now Playing, Lyrics, Overlay, Sessions, Provider) -->
-            <section class="section-block" aria-labelledby="picks-heading">
-              <div class="section-heading">
-                <h2 id="picks-heading">Now Playing &amp; Workspace</h2>
-              </div>
+            <!-- 4 Metric Cards Row (V45 KPI Grid — 100% real live data) -->
+            <section class="section-block v45-kpi-section" aria-labelledby="picks-heading">
+              <h2 class="sr-only" id="picks-heading">Now Playing &amp; Workspace Metrics</h2>
               <div class="carousel-shell">
-                <div class="card-rail" id="hero-rail" role="list">
-                  <!-- Card 1: Real Now Playing Track -->
-                  <button type="button" class="hero-card" id="hero-track-card" data-nav="lyrics" role="listitem">
+                <div class="card-rail metric-grid" id="hero-rail" role="list">
+                  <!-- Card 1: Real Now Playing Track (Magenta Highlight) -->
+                  <button type="button" class="hero-card metric-card is-accent-card" id="hero-track-card" data-nav="lyrics" role="listitem">
                     <div class="hero-card-art art-surface" id="hero-track-art">
                       <span class="art-monogram" id="hero-track-monogram">♪</span>
                     </div>
                     <div class="hero-card-scrim"></div>
                     <div class="hero-card-top">
-                      <span class="hero-play-chip" aria-hidden="true" id="hero-track-play-icon">
-                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5L8 5.5Z" /></svg>
-                      </span>
+                      <span class="hero-eyebrow" id="hero-track-eyebrow">Waiting for media</span>
                       <span class="hero-source-chip" id="hero-track-source">GSMTC</span>
                     </div>
                     <div class="hero-card-copy">
-                      <span class="hero-eyebrow" id="hero-track-eyebrow">Waiting for media</span>
                       <h3 class="hero-title" id="hero-track-title">Nothing playing yet</h3>
-                      <p class="hero-meta" id="hero-track-meta">Play music in a compatible Windows app to connect</p>
+                      <p class="hero-meta" id="hero-track-meta">Play music in a compatible Windows app</p>
                       <p class="hero-lyric-snippet" id="hero-track-snippet" hidden></p>
                     </div>
+                    <span class="hero-play-chip" aria-hidden="true" id="hero-track-play-icon">
+                      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5L8 5.5Z" /></svg>
+                    </span>
                   </button>
 
                   <!-- Card 2: Live Synced Lyrics Status -->
-                  <button type="button" class="hero-card" id="hero-lyrics-card" data-nav="lyrics" role="listitem">
-                    <div class="hero-card-art art-surface" style="--art-c1:#7b2d47;--art-c2:#283152;--art-c3:#1b1a23;">
-                      <span class="hero-icon-emblem" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none">
-                          <path d="M5 6.5h14M5 11.5h10M5 16.5h8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
-                          <circle cx="17.8" cy="17.2" r="2.6" stroke="currentColor" stroke-width="1.9" />
-                          <path d="M20.4 17.2V10l-2.6.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-                        </svg>
-                      </span>
-                    </div>
-                    <div class="hero-card-scrim"></div>
+                  <button type="button" class="hero-card metric-card" id="hero-lyrics-card" data-nav="lyrics" role="listitem">
                     <div class="hero-card-top">
-                      <span class="hero-play-chip" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                      </span>
+                      <span class="hero-eyebrow" id="hero-lyrics-eyebrow">Lyrics Sync</span>
                       <span class="hero-source-chip" id="hero-lyrics-chip">LRCLIB</span>
                     </div>
                     <div class="hero-card-copy">
-                      <span class="hero-eyebrow" id="hero-lyrics-eyebrow">Lyrics Sync</span>
-                      <h3 class="hero-title" id="hero-lyrics-title">Ready to synchronize</h3>
-                      <p class="hero-meta" id="hero-lyrics-meta">Automatic LRC lookup with plain fallback and local caching</p>
+                      <h3 class="hero-title" id="hero-lyrics-title">Ready to sync</h3>
+                      <p class="hero-meta" id="hero-lyrics-meta">Automatic LRC lookup &amp; local cache</p>
                     </div>
                   </button>
 
                   <!-- Card 3: Transparent Desktop Overlay -->
-                  <button type="button" class="hero-card" id="hero-overlay-card" data-nav="overlay" role="listitem">
-                    <div class="hero-card-art art-surface" style="--art-c1:#234e5e;--art-c2:#292647;--art-c3:#181c24;">
-                      <span class="hero-icon-emblem" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none">
-                          <rect x="3.5" y="5" width="17" height="12" rx="2.5" stroke="currentColor" stroke-width="1.9" />
-                          <path d="M8 20h8M12 17v3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
-                          <rect x="7" y="10.2" width="10" height="3.2" rx="1.2" fill="currentColor" opacity="0.45" />
-                        </svg>
-                      </span>
-                    </div>
-                    <div class="hero-card-scrim"></div>
+                  <button type="button" class="hero-card metric-card" id="hero-overlay-card" data-nav="overlay" role="listitem">
                     <div class="hero-card-top">
-                      <span class="hero-play-chip" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                      </span>
+                      <span class="hero-eyebrow" id="hero-overlay-eyebrow">Desktop Window</span>
                       <span class="hero-source-chip" id="hero-overlay-chip">OVERLAY</span>
                     </div>
                     <div class="hero-card-copy">
-                      <span class="hero-eyebrow" id="hero-overlay-eyebrow">Desktop Window</span>
                       <h3 class="hero-title" id="hero-overlay-title">Floating overlay</h3>
-                      <p class="hero-meta" id="hero-overlay-meta">Transparent always-on-top window for desktop &amp; OBS capture</p>
+                      <p class="hero-meta" id="hero-overlay-meta">Transparent always-on-top window</p>
                     </div>
                   </button>
 
-                  <!-- Card 4: Active Sources / Cache Overview -->
-                  <button type="button" class="hero-card" id="hero-sources-card" data-nav="sources" role="listitem">
-                    <div class="hero-card-art art-surface" style="--art-c1:#5f3f26;--art-c2:#282c38;--art-c3:#1b191b;">
-                      <span class="hero-icon-emblem" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none">
-                          <circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="1.8" />
-                          <circle cx="12" cy="12" r="2.6" fill="currentColor" />
-                          <path d="M12 4.5v2M12 17.5v2M4.5 12h2M17.5 12h2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-                        </svg>
-                      </span>
-                    </div>
-                    <div class="hero-card-scrim"></div>
+                  <!-- Card 4: Active Sources / Cache Overview (Orange Accent) -->
+                  <button type="button" class="hero-card metric-card is-orange-card" id="hero-sources-card" data-nav="sources" role="listitem">
                     <div class="hero-card-top">
-                      <span class="hero-play-chip" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                      </span>
+                      <span class="hero-eyebrow">Windows GSMTC</span>
                       <span class="hero-source-chip" id="hero-sources-chip">0 ACTIVE</span>
                     </div>
                     <div class="hero-card-copy">
-                      <span class="hero-eyebrow">Windows GSMTC</span>
                       <h3 class="hero-title" id="hero-sources-title">Media Sources</h3>
-                      <p class="hero-meta" id="hero-sources-meta">Switch between active players or follow the system session</p>
+                      <p class="hero-meta" id="hero-sources-meta">Switch between active players</p>
                     </div>
                   </button>
                 </div>
 
                 <button
                   type="button"
-                  class="carousel-arrow glass-strong"
+                  class="carousel-arrow"
                   id="hero-carousel-next"
                   aria-label="Scroll workspace cards right"
                   title="Scroll right"
+                  hidden
                 >
                   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="m9.5 6 6 6-6 6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
@@ -275,9 +317,9 @@
               </div>
             </section>
 
-            <!-- Live Lyrics Preview Strip -->
-            <section class="section-block" aria-labelledby="home-lyrics-heading">
-              <div class="home-lyrics-card glass">
+            <!-- V45 Main Analytics Grid: Wide Magenta Lyrics Wave + Narrow Orange Bars -->
+            <section class="section-block v45-analytics-grid" aria-labelledby="home-lyrics-heading">
+              <div class="home-lyrics-card dashboard-card">
                 <div class="home-lyrics-head">
                   <div class="home-lyrics-title-group">
                     <h3 id="home-lyrics-heading">Synchronized Lyrics</h3>
@@ -297,6 +339,29 @@
                       </svg>
                     </button>
                     <button type="button" class="btn btn-sm" data-nav="lyrics">Open Full View</button>
+                  </div>
+                </div>
+
+                <!-- V45 Magenta Wave/Area Visualizer (driven by real playback progress & lyrics) -->
+                <div class="v45-wave-wrap" id="v45-wave-wrap" aria-hidden="true">
+                  <svg class="v45-wave-svg" id="v45-wave-svg" viewBox="0 0 640 86" preserveAspectRatio="none">
+                    <defs>
+                      <linearGradient id="v45-magenta-area" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="var(--accent-magenta)" stop-opacity="0.34" />
+                        <stop offset="100%" stop-color="var(--accent-magenta)" stop-opacity="0.01" />
+                      </linearGradient>
+                    </defs>
+                    <g class="v45-grid-lines">
+                      <line x1="0" y1="22" x2="640" y2="22" />
+                      <line x1="0" y1="46" x2="640" y2="46" />
+                      <line x1="0" y1="70" x2="640" y2="70" />
+                    </g>
+                    <path class="v45-wave-area" id="v45-wave-area" d="M0 78 L0 56 C48 48, 86 24, 138 30 C190 36, 224 60, 276 46 C328 32, 368 12, 424 22 C480 32, 520 52, 574 36 C604 28, 624 24, 640 20 L640 78 Z" />
+                    <path class="v45-wave-line" id="v45-wave-line" d="M0 56 C48 48, 86 24, 138 30 C190 36, 224 60, 276 46 C328 32, 368 12, 424 22 C480 32, 520 52, 574 36 C604 28, 624 24, 640 20" />
+                    <circle class="v45-wave-marker" id="v45-wave-marker" cx="0" cy="56" r="4" />
+                  </svg>
+                  <div class="v45-wave-tooltip" id="v45-wave-tooltip" hidden>
+                    <span id="v45-wave-tooltip-text">0:00</span>
                   </div>
                 </div>
 
@@ -328,10 +393,55 @@
                   <span id="lyrics-caption-text">Lyrics provider: LRCLIB (lrclib.net)</span>
                 </div>
               </div>
+
+              <!-- Right Narrow Orange Bar Card (V45 "Next months" style — real telemetry counts) -->
+              <aside class="dashboard-card v45-bars-card" id="v45-bars-card" aria-label="Workspace telemetry summary">
+                <div class="v45-bars-head">
+                  <div>
+                    <h3>Session Activity</h3>
+                    <p class="v45-bars-sub">Live workspace counts</p>
+                  </div>
+                  <span class="pill-badge is-orange" id="v45-bars-badge">Live</span>
+                </div>
+
+                <div class="v45-bars-chart" id="v45-bars-chart" role="img" aria-label="Bar chart of active sessions, cached tracks, history entries, and synced lines">
+                  <div class="v45-bar-col">
+                    <span class="v45-bar-val" id="v45-val-sessions">0</span>
+                    <div class="v45-bar-track"><div class="v45-bar-fill" id="v45-bar-sessions" style="--bar-pct: 12%; --bar-delay: 0ms;"></div></div>
+                    <span class="v45-bar-lbl">Sessions</span>
+                  </div>
+                  <div class="v45-bar-col">
+                    <span class="v45-bar-val" id="v45-val-cache">0</span>
+                    <div class="v45-bar-track"><div class="v45-bar-fill" id="v45-bar-cache" style="--bar-pct: 20%; --bar-delay: 55ms;"></div></div>
+                    <span class="v45-bar-lbl">Cached</span>
+                  </div>
+                  <div class="v45-bar-col">
+                    <span class="v45-bar-val" id="v45-val-history">0</span>
+                    <div class="v45-bar-track"><div class="v45-bar-fill" id="v45-bar-history" style="--bar-pct: 28%; --bar-delay: 110ms;"></div></div>
+                    <span class="v45-bar-lbl">History</span>
+                  </div>
+                  <div class="v45-bar-col">
+                    <span class="v45-bar-val" id="v45-val-lines">0</span>
+                    <div class="v45-bar-track"><div class="v45-bar-fill" id="v45-bar-lines" style="--bar-pct: 14%; --bar-delay: 165ms;"></div></div>
+                    <span class="v45-bar-lbl">Lines</span>
+                  </div>
+                </div>
+
+                <div class="v45-bars-footer">
+                  <div class="v45-mini-stat">
+                    <span class="v45-mini-lbl">Provider</span>
+                    <strong class="v45-mini-val">LRCLIB</strong>
+                  </div>
+                  <div class="v45-mini-stat">
+                    <span class="v45-mini-lbl">Overlay</span>
+                    <strong class="v45-mini-val" id="v45-mini-overlay">Hidden</strong>
+                  </div>
+                </div>
+              </aside>
             </section>
 
-            <!-- Recents Track Grid (Real Played Tracks persisted in localStorage) -->
-            <section class="section-block" aria-labelledby="recents-heading">
+            <!-- Recents Track Grid (Bottom Insight Row — real played tracks) -->
+            <section class="section-block v45-insight-section" aria-labelledby="recents-heading">
               <div class="section-heading">
                 <h2 id="recents-heading">Recents</h2>
                 <button
